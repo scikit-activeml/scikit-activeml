@@ -484,11 +484,9 @@ def _epistemic_uncertainty_logreg(X_cand, X, y, clf, sample_weight=None):
         )
         w_ml = np.zeros(X.shape[1] + 1)
 
-    # Calculate the maximum likelihood of the logistic function.
-    L_ml = np.exp(
-        -_loglike_logreg(
-            w=w_ml, X=X, y=y, gamma=gamma, sample_weight=sample_weight
-        )
+    # Keep the reference loss to normalize likelihoods without underflow.
+    loss_ml = _loglike_logreg(
+        w=w_ml, X=X, y=y, gamma=gamma, sample_weight=sample_weight
     )
 
     # Set the initial guess for minimize function.
@@ -521,7 +519,7 @@ def _epistemic_uncertainty_logreg(X_cand, X, y, clf, sample_weight=None):
                     np.minimum(
                         _pi_h(
                             theta=theta_p,
-                            L_ml=L_ml,
+                            loss_ml=loss_ml,
                             X=X,
                             y=y,
                             sample_weight=sample_weight,
@@ -545,7 +543,7 @@ def _epistemic_uncertainty_logreg(X_cand, X, y, clf, sample_weight=None):
                     np.minimum(
                         _pi_h(
                             theta=theta_n,
-                            L_ml=L_ml,
+                            loss_ml=loss_ml,
                             X=X,
                             y=y,
                             sample_weight=sample_weight,
@@ -559,17 +557,17 @@ def _epistemic_uncertainty_logreg(X_cand, X, y, clf, sample_weight=None):
     return np.min(np.array([pi0, pi1]), axis=0)
 
 
-def _pi_h(theta, L_ml, X, y, sample_weight=None, gamma=1):
-    """Computes np.exp(-_loglike_logreg())/L_ml as the normalized
-    likelihood [1]_.
+def _pi_h(theta, loss_ml, X, y, sample_weight=None, gamma=1):
+    """Computes the normalized likelihood from a difference of losses [1]_.
 
     Parameters
     ----------
     theta : np.ndarray of shape (n_features + 1,)
         Coefficient vector.
-    L_ml : float
-        The maximum likelihood estimation on the training data.
-        Use np.exp(-_loglike_logreg) to compute.
+    loss_ml : float
+        The logistic loss of the fitted model on the training data, computed
+        with `_loglike_logreg` using the same sample weights and
+        regularization.
     X : np.ndarray
         The labeled pool used to fit the classifier.
     y : np.ndarray
@@ -590,14 +588,12 @@ def _pi_h(theta, L_ml, X, y, sample_weight=None, gamma=1):
     .. [1] V.-L. Nguyen, S. Destercke, and E. H¨ullermeier. Epistemic
        Uncertainty Sampling. In Int. Conf. Discov. Sci., pages 72–86, 2019.
     """
-    check_scalar(L_ml, name="L_ml", target_type=(float, int))
+    check_scalar(loss_ml, name="loss_ml", target_type=(float, int))
 
-    L_theta = np.exp(
-        -_loglike_logreg(
-            w=theta, X=X, y=y, sample_weight=sample_weight, gamma=gamma
-        )
+    loss_theta = _loglike_logreg(
+        w=theta, X=X, y=y, sample_weight=sample_weight, gamma=gamma
     )
-    return L_theta / L_ml
+    return np.exp(loss_ml - loss_theta)
 
 
 def _loglike_logreg(w, X, y, sample_weight=None, gamma=1):
