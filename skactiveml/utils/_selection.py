@@ -151,10 +151,12 @@ def simple_batch(
     # generate batch
     best_indices = np.empty((batch_size, utilities.ndim), dtype=int)
     if method == "max":
-        batch_utilities = np.empty((batch_size,) + utilities.shape)
+        if return_utilities:
+            batch_utilities = np.empty((batch_size,) + utilities.shape)
         for i in range(batch_size):
             best_indices[i] = rand_argmax(utilities, random_state=random_state)
-            batch_utilities[i] = utilities
+            if return_utilities:
+                batch_utilities[i] = utilities
             utilities[tuple(best_indices[i])] = np.nan
     elif method == "proportional":
         random_state = check_random_state(random_state)
@@ -179,9 +181,10 @@ def simple_batch(
                 np.unravel_index(flat_indices, utilities.shape)
             )
 
-        batch_utilities = np.repeat([utilities], batch_size, axis=0)
-        for i in range(batch_size):
-            batch_utilities[(i,) + tuple(best_indices[:i].T)] = np.nan
+        if return_utilities:
+            batch_utilities = np.repeat([utilities], batch_size, axis=0)
+            for i in range(batch_size):
+                batch_utilities[(i,) + tuple(best_indices[:i].T)] = np.nan
     else:
         raise ValueError(
             f'"method" has to be either "max" or "proportional" '
