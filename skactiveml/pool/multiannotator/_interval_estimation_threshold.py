@@ -468,13 +468,12 @@ class IntervalEstimationThreshold(MultiAnnotatorPoolQueryStrategy):
         )
 
         ie_model.fit(X=X, y=y, sample_weight=sample_weight)
-        A_perf = ie_model.A_perf_
+        upper_perf = ie_model.A_perf_[:, 2]
 
         # Compute utilities.
 
         # combine the values of A_perf and uncertainties
-        A_perf = A_perf[:, 2] + 1
-        A_perf = A_perf[np.newaxis]
+        A_perf = (upper_perf + 1)[np.newaxis]
         max_range = np.max(A_perf) + 1
         rand_permutation = self.random_state_.permutation(len(uncertainties))
         uncertainties[rand_permutation] = (
@@ -494,8 +493,8 @@ class IntervalEstimationThreshold(MultiAnnotatorPoolQueryStrategy):
                 "it must equal `'adaptive'`."
             )
         elif batch_size == "adaptive":
-            required_perf = self.epsilon * np.max(A_perf)
-            actl_batch_size = int(np.sum(A_perf >= required_perf))
+            required_perf = self.epsilon * np.max(upper_perf)
+            actl_batch_size = int(np.sum(upper_perf >= required_perf))
         elif isinstance(batch_size, int):
             actl_batch_size = batch_size
         else:

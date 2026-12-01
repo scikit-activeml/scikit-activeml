@@ -805,3 +805,34 @@ class TestIntervalEstimationThreshold(unittest.TestCase):
         )
 
         self.assertEqual(len(query_indices), 2)
+
+    def test_query_adaptive_threshold_uses_unshifted_upper_bounds(self):
+        n_labeled = 100
+        X = np.arange(n_labeled + 1, dtype=float).reshape(-1, 1)
+        y_true = np.arange(n_labeled) % 2
+        clf = ParzenWindowClassifier(classes=[0, 1]).fit(
+            X, np.append(y_true, np.nan)
+        )
+
+        for n_wrong, epsilon in [(100, 0.5), (25, 0.9)]:
+            with self.subTest(n_wrong=n_wrong, epsilon=epsilon):
+                y = np.full((n_labeled + 1, 3), np.nan)
+                y[:n_labeled, 0] = y_true
+                y[:n_labeled, 1] = y_true
+                y[:n_labeled, 2] = y_true
+                y[:n_wrong, 2] = 1 - y_true[:n_wrong]
+
+                ie_model = IntervalEstimationAnnotModel(
+                    classes=[0, 1], alpha=0.05, random_state=0
+                ).fit(X, y)
+                upper = ie_model.A_perf_[:, 2]
+                expected_n = int(np.sum(upper >= epsilon * np.max(upper)))
+                self.assertEqual(expected_n, 2)
+
+                query_indices = IntervalEstimationThreshold(
+                    epsilon=epsilon, alpha=0.05, random_state=0
+                ).query(X, y, clf=clf, fit_clf=False, batch_size="adaptive")
+                self.assertEqual(len(query_indices), 2)
+                np.testing.assert_array_equal(
+                    np.sort(query_indices[:, 1]), [0, 1]
+                )
