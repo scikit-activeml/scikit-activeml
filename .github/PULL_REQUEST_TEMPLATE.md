@@ -17,4 +17,4 @@ Closes #ISSUE_NUMBER
 - [ ] New public classes and functions have numpydoc docstrings and are listed in `__all__`.
 - [ ] A new query strategy has an example entry and BibTeX entries.
 - [ ] The documentation builds without warnings if the pull request changes it.
-- [ ] I can explain every change, including parts written with AI tools.
+- [ ] I understand my changes and can explain them, including parts written with AI tools.

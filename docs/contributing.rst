@@ -297,13 +297,15 @@ Before you mark the pull request as ready for review, check these items:
 * A new query strategy has an :ref:`example entry <contributing-examples>`
   and BibTeX entries.
 * The documentation builds without warnings if the pull request changes it.
-* I can explain every change, including parts written with AI tools.
+* I understand my changes and can explain them, including parts written with
+  AI tools.
 
 AI-assisted Contributions
 -------------------------
 
 You may use AI tools for code, tests, and documentation. You are responsible
-for every change you submit: understand it, run the tests, and be ready to
-explain it in the review. Check that generated references exist and match the
-cited papers, and that generated text is accurate. Maintainers may close pull
-requests whose authors cannot explain their changes.
+for what you submit: understand what your changes do and why, run the tests,
+and answer reviewers' questions about them. Check that generated references
+exist and match the cited papers, and that generated text is accurate.
+Maintainers may close pull requests whose authors cannot explain their
+changes.
