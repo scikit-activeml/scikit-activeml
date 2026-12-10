@@ -6,12 +6,19 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "multi-label", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Uncertainty Sampling (US) with Margin",
     "refs" : ["settles2009active"],
     "sequence" : ["title", "text_0", "plot", "refs"],
     "text_0" : "**Idea:** US (margin sampling) samples where the gap between the two most probable classes is smallest.",
     "import_misc" : "from skactiveml.pool import UncertaintySampling",
-    "init_qs" : "UncertaintySampling(method='margin_sampling')",
+    "init_qs" : "UncertaintySampling(method='margin_sampling', random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf",
     "plot_utility_params" : "candidates=None"
   },
@@ -22,12 +29,19 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "multi-label", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Uncertainty Sampling (US) with Least-Confidence",
     "refs" : ["settles2009active"],
     "sequence" : ["title", "text_0", "plot", "refs"],
     "text_0" : "**Idea:** US (least confidence) selects samples whose predicted top class has the lowest confidence.",
     "import_misc" : "from skactiveml.pool import UncertaintySampling",
-    "init_qs" : "UncertaintySampling(method='least_confident')",
+    "init_qs" : "UncertaintySampling(method='least_confident', random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf"
   },
   {
@@ -37,12 +51,19 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "multi-label", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Uncertainty Sampling (US) with Entropy",
     "refs" : ["settles2009active"],
     "sequence" : ["title", "text_0", "plot", "refs"],
     "text_0" : "**Idea:** US (entropy) selects samples with the highest overall predictive uncertainty across classes.",
     "import_misc" : "from skactiveml.pool import UncertaintySampling",
-    "init_qs" : "UncertaintySampling(method='entropy')",
+    "init_qs" : "UncertaintySampling(method='entropy', random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf"
   },
   {
@@ -51,7 +72,15 @@
     "method" : "Uncertainty Sampling with Expected Average Precision (USAP)",
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
-    "tags" : ["pool",  "classification", "single-annotator", "top-k-batch"],
+    "tags" : ["pool", "classification", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
+    "capability_params" : {"method": "expected_average_precision"},
     "title": "Uncertainty Sampling with Expected Average Precision (USAP)",
     "refs": [
       "wang2018uncertainty"
@@ -64,7 +93,7 @@
     ],
     "text_0" : "**Idea:** USAP selects samples with the highest expected improvement in average precision under the model's current predictions.",
     "import_misc" : "from skactiveml.pool import UncertaintySampling",
-    "init_qs" : "UncertaintySampling(method='expected_average_precision')",
+    "init_qs" : "UncertaintySampling(method='expected_average_precision', random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf",
     "plot_utility_params" : "candidates=X"
   },
@@ -75,6 +104,13 @@
     "category" : "Hybrid",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "multi-label", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Density-weighted Uncertainty Sampling (DWUS)",
     "refs" : ["donmez2007dual"],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -82,8 +118,8 @@
     "import_clf" : "from sklearn.linear_model import LogisticRegression\nfrom sklearn.mixture import GaussianMixture\nfrom skactiveml.classifier import SklearnClassifier",
     "import_misc" : ["from skactiveml.pool import UncertaintySampling", "from skactiveml.utils import unlabeled_indices"],
     "init_qs" : "UncertaintySampling(method='least_confident', random_state=random_state)",
-    "init_clf" : "SklearnClassifier(LogisticRegression(), classes=np.unique(y_true))",
-    "preproc" : "gmm = GaussianMixture(init_params='kmeans', n_components=5)\ngmm.fit(X)\ndensity = np.exp(gmm.score_samples(X))",
+    "init_clf" : "SklearnClassifier(LogisticRegression(), classes=np.unique(y_true), random_state=random_state)",
+    "preproc" : "gmm = GaussianMixture(init_params='kmeans', n_components=5, random_state=random_state)\ngmm.fit(X)\ndensity = np.exp(gmm.score_samples(X))",
     "query_params" : "X=X, y=y, clf=clf, utility_weight=density",
     "plot_utility_params" : "candidates=unlabeled_indices(y), replace_nan=None"
   },
@@ -93,7 +129,15 @@
     "method" : "Dual Strategy for Active Learning (DUAL)",
     "category" : "Hybrid",
     "template" : "examples/1-pool-classification/template_DUAL.py",
-    "tags" : ["pool",  "classification", "single-annotator", "multi-label"],
+    "tags" : ["pool", "classification", "single-annotator", "multi-label", "single-sample"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "single-sample"
+    },
+    "batch_size" : "1",
+    "batch_note" : "The DUAL recipe selects one sample per cycle",
     "title" : "Dual Strategy for Active Learning",
     "refs" : ["donmez2007dual"],
     "sequence" : ["title", "text_0", "plot", "refs"],

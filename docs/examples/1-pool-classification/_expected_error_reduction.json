@@ -6,6 +6,13 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Value of Information (VOI) on Unlabeled Samples",
     "refs" : ["joshi2009multi"],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -15,7 +22,8 @@
                  "                      consider_labeled=False,",
                  "                      candidate_to_labeled=True,",
                  "                      subtract_current=True,",
-                 "                      normalize=True)"],
+                 "                      normalize=True,",
+                 "                      random_state=random_state)"],
     "query_params" : "X=X, y=y, clf=clf, ignore_partial_fit=True"
   },
   {
@@ -25,6 +33,13 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Value of Information (VOI) on Labeled Samples",
     "refs" : ["margineantu2005active"],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -33,7 +48,8 @@
     "init_qs" : ["ValueOfInformationEER(consider_unlabeled=False,",
                  "                      consider_labeled=True,",
                  "                      candidate_to_labeled=False,",
-                 "                      subtract_current=False)"],
+                 "                      subtract_current=False,",
+                 "                      random_state=random_state)"],
     "query_params" : "X=X, y=y, clf=clf, ignore_partial_fit=True"
   },
   {
@@ -43,6 +59,13 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Value of Information (VOI)",
     "refs" : ["kapoor2007selective"],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -51,7 +74,8 @@
     "init_qs" : ["ValueOfInformationEER(consider_unlabeled=True,",
                  "                      consider_labeled=True,",
                  "                      candidate_to_labeled=True,",
-                 "                      subtract_current=True)"],
+                 "                      subtract_current=True,",
+                 "                      random_state=random_state)"],
     "query_params" : "X=X, y=y, clf=clf, ignore_partial_fit=True"
   },
   {
@@ -61,12 +85,19 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Monte-Carlo Expected Error Reduction (EER) with Log-Loss",
     "refs" : ["roy2001toward"],
     "sequence" : ["title", "text_0", "plot", "refs"],
     "text_0" : "EER selects the unlabeled sample whose label, in expectation, would most reduce future log-loss after retraining. In practice it approximates this one-step lookahead with Monte Carlo over possible labels, but it is computationally heavy and sensitive to calibration of class probabilities.",
     "import_misc" : "from skactiveml.pool import MonteCarloEER",
-    "init_qs" : "MonteCarloEER(method='log_loss')",
+    "init_qs" : "MonteCarloEER(method='log_loss', random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf, ignore_partial_fit=True"
   },
   {
@@ -76,12 +107,19 @@
     "category" : "Informativeness",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Monte-Carlo Expected Error Reduction (EER) with Misclassification-Loss",
     "refs" : ["roy2001toward"],
     "sequence" : ["title", "text_0", "plot", "refs"],
     "text_0" : "EER selects the unlabeled sample whose label, in expectation, would most reduce future misclassification rate after retraining. In practice it approximates this one-step lookahead with Monte Carlo over possible labels, but it is computationally heavy and sensitive to calibration of class probabilities.",
     "import_misc" : "from skactiveml.pool import MonteCarloEER",
-    "init_qs" : "MonteCarloEER(method='misclassification_loss')",
+    "init_qs" : "MonteCarloEER(method='misclassification_loss', random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf, ignore_partial_fit=True"
   }
 ]

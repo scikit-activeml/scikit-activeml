@@ -5,7 +5,14 @@
     "method" : "Sub-sampling Wrapper",
     "category" : "Wrapper",
     "template" : "examples/template_pool.py",
-    "tags" : ["pool", "regression", "classification", "single-annotator", "multi-label", "top-k-batch", "diverse-batch"],
+    "tags" : ["pool", "regression", "classification", "single-annotator", "multi-label", "top-k-batch", "diverse-batch", "random-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Sub-sampling Wrapper",
     "refs" : [],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -13,8 +20,9 @@
     "import_misc" : "from skactiveml.pool import SubSamplingWrapper, UncertaintySampling",
     "init_qs" : [
       "SubSamplingWrapper(",
-      "    query_strategy=UncertaintySampling(),",
-      "    max_candidates=0.5",
+      "    query_strategy=UncertaintySampling(random_state=random_state),",
+      "    max_candidates=0.5,",
+      "    random_state=random_state,",
       ")"
     ],
     "query_params" : "X=X, y=y, clf=clf",
@@ -26,7 +34,14 @@
     "method" : "Parallel Utility Estimation Wrapper",
     "category" : "Wrapper",
     "template" : "examples/template_pool.py",
-    "tags" : ["pool", "regression", "classification", "single-annotator", "multi-label", "top-k-batch"],
+    "tags" : ["pool", "regression", "classification", "single-annotator", "multi-label", "single-sample"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "single-sample"
+    },
+    "batch_size" : "1",
     "title" : "Parallel Utility Estimation Wrapper",
     "refs" : [],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -34,8 +49,9 @@
     "import_misc" : "from skactiveml.pool import ParallelUtilityEstimationWrapper, ProbabilisticAL",
     "init_qs" : [
       "ParallelUtilityEstimationWrapper(",
-      "    query_strategy=ProbabilisticAL(),",
-      "    n_jobs=4",
+      "    query_strategy=ProbabilisticAL(random_state=random_state),",
+      "    n_jobs=4,",
+      "    random_state=random_state,",
       ")"
     ],
     "query_params" : "X=X, y=y, clf=clf",

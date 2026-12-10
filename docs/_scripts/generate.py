@@ -7,7 +7,6 @@ import packaging.version
 import importlib
 import inspect
 import json
-import os
 import re
 import shutil
 import warnings
@@ -15,15 +14,17 @@ import copy
 
 import numpy as np
 from docutils.utils import column_width
-from matplotlib.lines import Line2D
-from pybtex.database import parse_file
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
 
 from joblib import Parallel, delayed
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
 import git
 
 import skactiveml
+
+from .visualization_legends import (
+    VISUALIZATION_LEGENDS,
+    visualization_legend_html,
+)
 
 for module in skactiveml.__all__:
     importlib.import_module("skactiveml." + module)
@@ -44,34 +45,440 @@ def is_skactiveml_method(class_name, method_name):
     )
 
 
-# Heading path of each gallery section in the strategy overview, as
-# `(scenario, task)`. The wording matches `docs/tutorials.rst` verbatim, so
-# that both pages name the same things the same way. `sphinx-gallery` cannot
-# nest its sections, which is why the overview describes the hierarchy here
-# instead of reading it from the gallery directories.
-OVERVIEW_HEADINGS = OrderedDict(
+def get_skactiveml_methods():
+    """Return native method names for every public scikit-activeml class."""
+    methods_by_class = {}
+    visited_modules = set()
+
+    def collect_methods(module):
+        if module.__name__ in visited_modules:
+            return
+        visited_modules.add(module.__name__)
+
+        for item in module.__all__:
+            if not hasattr(module, item):
+                importlib.import_module(f"{module.__name__}.{item}")
+            obj = getattr(module, item)
+            if inspect.ismodule(obj):
+                collect_methods(obj)
+            elif inspect.isclass(obj):
+                class_name = f"{module.__name__}.{item}"
+                methods_by_class[class_name] = tuple(
+                    method_name
+                    for method_name in dir(obj)
+                    if is_skactiveml_method(class_name, method_name)
+                )
+
+    collect_methods(skactiveml)
+    return methods_by_class
+
+
+# Group strategies by their API scenario, independently of the example's
+# gallery directory or demonstrated prediction task.
+OVERVIEW_SCENARIOS = OrderedDict(
     [
-        (
-            "1-pool-classification",
-            ("\U0001F3CA Pool-based Active Learning", "Classification"),
-        ),
-        (
-            "2-pool-regression",
-            ("\U0001F3CA Pool-based Active Learning", "Regression"),
-        ),
-        (
-            "3-pool-multi-annotator",
-            (
-                "\U0001F3CA Pool-based Active Learning",
-                "Multi-annotator Learning",
-            ),
-        ),
-        (
-            "4-stream",
-            ("\U0001F30A Stream-based Active Learning", "Classification"),
-        ),
+        ("pool", "Pool-based Active Learning"),
+        ("stream", "Stream-based Active Learning"),
     ]
 )
+
+# Earlier versions of this page had one section per scenario, task, or
+# category. These spans keep their named ids, so old links open the matching
+# table.
+OVERVIEW_LEGACY_IDS = {
+    "pool": [
+        "pool-based-al-strategies",
+        "classification",
+        "baseline",
+        "hybrid",
+        "informativeness",
+        "representativeness",
+        "wrapper",
+        "regression",
+        "pool-based-al-strategies-for-regression",
+        "multi-annotator-learning",
+        "pool-based-al-strategies-for-mulitple-annotators",
+    ],
+    "stream": ["stream-based-al-strategies"],
+}
+
+# Each option shows the pictogram ``docs/_static/strategy_filters/<name>.svg``.
+# Soft hyphens let long labels break on narrow screens.
+OVERVIEW_FILTERS = [
+    (
+        "task",
+        "Task",
+        [
+            ("classification", "Classification", "task-classification"),
+            ("regression", "Regression", "task-regression"),
+        ],
+    ),
+    (
+        "target",
+        "Target Type",
+        [
+            ("single-output", "Single-output", "target-single-output"),
+            ("multi-label", "Multi-label", "target-multi-label"),
+        ],
+    ),
+    (
+        "annotators",
+        "Annotation Type",
+        [
+            ("single-annotator", "Single annotator", "annotators-single"),
+            ("multi-annotator", "Multiple annotators", "annotators-multi"),
+        ],
+    ),
+    (
+        "principle",
+        "Selection Principle",
+        [
+            (
+                "informativeness",
+                "Informa&shy;tiveness",
+                "principle-informativeness",
+            ),
+            (
+                "representativeness",
+                "Representa&shy;tiveness",
+                "principle-representativeness",
+            ),
+            ("hybrid", "Hybrid", "principle-hybrid"),
+            ("baseline", "Baseline", "principle-baseline"),
+        ],
+    ),
+    (
+        "batch",
+        "Pool Batching",
+        [
+            ("top-k-batch", "Top-k", "batch-top-k"),
+            ("diverse-batch", "Diverse", "batch-diverse"),
+            ("random-batch", "Random", "batch-random"),
+        ],
+    ),
+]
+
+# Wrappers take the selection principle of the wrapped strategy, so the
+# filter has no option for them.
+OVERVIEW_CATEGORIES = (
+    "Informativeness",
+    "Representativeness",
+    "Hybrid",
+    "Baseline",
+    "Wrapper",
+)
+
+# The first three filter groups follow the order of a capability tuple.
+OVERVIEW_SETUP_LABELS = [
+    (index, value, label)
+    for index, (_, _, options) in enumerate(OVERVIEW_FILTERS[:3])
+    for value, label, _ in options
+]
+
+OVERVIEW_BATCH_LABELS = {
+    "top-k-batch": "Top-k batch",
+    "diverse-batch": "Diverse batch",
+    "random-batch": "Random batch",
+    "single-sample": "Single-sample only",
+}
+
+
+def get_strategy_metadata(data):
+    """Resolve a documented method's setups, principle, and pool batching.
+
+    The API declares complete (task, target type, annotator type) tuples.
+    Example tags restrict these to the documented method variant; they do
+    not define additional combinations. Constructor parameters that change
+    capabilities belong in ``capability_params``, independently of the code
+    used to demonstrate the method in ``init_qs``.
+    """
+    package = importlib.import_module(f"skactiveml.{data['package']}")
+    cls = getattr(package, data["class"])
+    params = {
+        name: None
+        for name, parameter in inspect.signature(cls).parameters.items()
+        if parameter.default is inspect.Parameter.empty
+    }
+    conditional = cls in (
+        skactiveml.pool.SubSamplingWrapper,
+        skactiveml.pool.ParallelUtilityEstimationWrapper,
+    )
+    if conditional:
+        # These wrappers preserve the wrapped strategy's target semantics.
+        # A task-agnostic strategy exposes the target kinds they can preserve;
+        # the overview explicitly notes the dependency on the wrapped method.
+        params["query_strategy"] = skactiveml.pool.RandomSampling()
+    params.update(data.get("capability_params", {}))
+    declared = cls(**params)._target_capabilities
+    tags = set(data["tags"])
+    capabilities = sorted(
+        capability
+        for capability in declared
+        if capability[0] in tags
+        and capability[2] in tags
+        and (capability[1] != "multi-label" or "multi-label" in tags)
+    )
+    capability_tags = {
+        "classification",
+        "regression",
+        "multi-label",
+        "single-annotator",
+        "multi-annotator",
+    }
+    supported_tags = {value for setup in capabilities for value in setup}
+    if not capabilities or not (tags & capability_tags) <= supported_tags:
+        raise ValueError(
+            f"Unsupported capability tags for {data['method']!r}."
+        )
+
+    batch = sorted(tags & OVERVIEW_BATCH_LABELS.keys())
+    scenario = data["package"].split(".")[0]
+    if scenario == "stream" and batch:
+        raise ValueError(
+            f"Stream method {data['method']!r} has pool batch tags."
+        )
+    if scenario == "pool" and (
+        not batch or ("single-sample" in batch and len(batch) != 1)
+    ):
+        raise ValueError(f"Specify pool batching for {data['method']!r}.")
+    if data["category"] not in OVERVIEW_CATEGORIES:
+        raise ValueError(f"Unknown category for {data['method']!r}.")
+    return {
+        "api_class": f"{package.__name__}.{cls.__name__}",
+        "capabilities": capabilities,
+        "principle": data["category"].lower(),
+        "batch": batch,
+        "conditional": conditional,
+    }
+
+
+def _example_setup(data):
+    """Identify the demonstrated setup, independently of supported tasks."""
+    demonstrated = data["example_setup"]
+    scenario = data["package"].split(".")[0]
+    if demonstrated["task"] == "regression":
+        setup = "regression"
+    elif demonstrated["target_type"] == "multi-label":
+        setup = "multilabel"
+    elif demonstrated["annotation_type"] == "multi-annotator":
+        setup = "multi-annotator"
+    elif scenario == "pool" and int(data["batch_size"]) > 1:
+        setup = "classification-batch"
+    else:
+        setup = "classification"
+    return f"{scenario}-{setup}"
+
+
+EXAMPLE_SETUP_VALUES = {
+    "task": ("classification", "regression"),
+    "target_type": ("single-output", "multi-label"),
+    "annotation_type": ("single-annotator", "multi-annotator"),
+    "selection": tuple(OVERVIEW_BATCH_LABELS),
+}
+
+# The visualization group each shared template shows. Templates written for
+# one strategy, such as ``template_DUAL.py``, are not listed.
+EXAMPLE_TEMPLATE_GROUPS = {
+    "template_pool.py": "pool-classification",
+    "template_pool_batch.py": "pool-classification-batch",
+    "template_pool_multilabel.py": "pool-multilabel",
+    "template_pool_regression.py": "pool-regression",
+    "template_pool_multi_annotator.py": "pool-multi-annotator",
+    "template_stream.py": "stream-classification",
+}
+
+
+def check_example_setup(data):
+    """Check that an example entry can show the setup it describes."""
+    method = data["method"]
+    scenario = data["package"].split(".")[0]
+    keys = [
+        key
+        for key in EXAMPLE_SETUP_VALUES
+        if scenario == "pool" or key != "selection"
+    ]
+    setup = data.get("example_setup")
+    if not isinstance(setup, dict) or sorted(setup) != sorted(keys):
+        raise ValueError(
+            f"Give the example_setup of {method!r} exactly the keys "
+            f"{', '.join(keys)}."
+        )
+    for key, value in setup.items():
+        if value not in EXAMPLE_SETUP_VALUES[key]:
+            raise ValueError(
+                f"Unknown {key} {value!r} in the example_setup of {method!r}."
+            )
+    metadata = get_strategy_metadata(data)
+    shown = (setup["task"], setup["target_type"], setup["annotation_type"])
+    if shown not in metadata["capabilities"]:
+        raise ValueError(
+            f"The example_setup of {method!r} is not among its supported "
+            f"setups."
+        )
+    if scenario == "stream":
+        if "batch_size" in data:
+            raise ValueError(f"Remove the batch_size of {method!r}.")
+    else:
+        if setup["selection"] not in metadata["batch"]:
+            raise ValueError(
+                f"The selection of {method!r} is not one of its batch tags."
+            )
+        batch_size = data.get("batch_size")
+        adaptive = (
+            batch_size == "adaptive"
+            and metadata["api_class"]
+            == "skactiveml.pool.multiannotator.IntervalEstimationThreshold"
+        )
+        if not (
+            adaptive
+            or (
+                isinstance(batch_size, str)
+                and batch_size.isdigit()
+                and int(batch_size) > 0
+            )
+        ):
+            raise ValueError(
+                f"Give {method!r} a batch_size string with a positive "
+                'integer, such as "1", or "adaptive" for '
+                "IntervalEstimationThreshold."
+            )
+        if setup["selection"] == "single-sample" and batch_size != "1":
+            raise ValueError(f'Give single-sample {method!r} batch_size "1".')
+    if _example_setup(data) not in VISUALIZATION_LEGENDS:
+        raise ValueError(
+            f"No visualization group for {method!r}: {_example_setup(data)!r}."
+        )
+    template = Path(data["template"]).name
+    group = EXAMPLE_TEMPLATE_GROUPS.get(template)
+    if group is not None and group != _example_setup(data):
+        raise ValueError(
+            f"{template} cannot show the example_setup of {method!r}."
+        )
+    if group == "pool-classification-batch" and data["batch_size"] != "4":
+        raise ValueError(
+            f'{template} shows batches of 4. Give {method!r} batch_size "4".'
+        )
+
+
+def generate_visualizations_rst(gen_path, json_data, examples_path):
+    """Write a gallery landing page grouped by the demonstrated setup.
+
+    ``gen_path`` is the generated examples directory. Sphinx-Gallery copies
+    its ``index.rst`` into the gallery via ``copyfile_regex``. Mini-galleries
+    reference the scripts below ``examples_path`` (relative to the Sphinx
+    source directory), retaining existing example URLs and thumbnails.
+    """
+    examples = {setup: [] for setup in VISUALIZATION_LEGENDS}
+    documents = {setup: [] for setup in examples}
+    for section, contents in json_data.items():
+        if not contents["data"]:
+            continue
+        for data in contents["data"]:
+            setup = _example_setup(data)
+            if setup not in examples:
+                raise ValueError(
+                    f"No visualization group for {data['method']!r}: {setup!r}."
+                )
+            filename = (
+                f"plot-{data['class']}-{data['method'].replace(' ', '_')}.py"
+            )
+            caption = ""
+            if data["package"].split(".")[0] == "pool":
+                if data["batch_size"] == "adaptive":
+                    caption = "Adaptive batch of sample–annotator pairs"
+                elif int(data["batch_size"]) > 1:
+                    count = int(data["batch_size"])
+                    demonstrated = data["example_setup"]
+                    rule = OVERVIEW_BATCH_LABELS[demonstrated["selection"]]
+                    unit = (
+                        "sample–annotator pairs"
+                        if demonstrated["annotation_type"] == "multi-annotator"
+                        else "samples"
+                    )
+                    caption = f"{rule} of {count} {unit}"
+            examples[setup].append(
+                {
+                    "path": (
+                        Path(examples_path) / section / filename
+                    ).as_posix(),
+                    "caption": caption,
+                    "method": data.get("title", data["method"]),
+                }
+            )
+            documents[setup].append(
+                (
+                    data.get("title", data["method"]),
+                    f"/generated/sphinx_gallery_examples/{section}/{filename[:-3]}",
+                )
+            )
+
+    for group in examples.values():
+        group.sort(key=lambda example: example["method"].casefold())
+    # Source directories and leaf URLs stay fixed. Only these task pages own
+    # example toctrees; the legacy multi-annotator page remains a collection.
+    section_groups = OrderedDict(
+        [
+            (
+                "1-pool-classification",
+                [
+                    "pool-classification",
+                    "pool-classification-batch",
+                    "pool-multilabel",
+                    "pool-multi-annotator",
+                ],
+            ),
+            ("2-pool-regression", ["pool-regression"]),
+            ("4-stream", ["stream-classification"]),
+        ]
+    )
+    sections = [
+        section
+        for section, groups in section_groups.items()
+        if any(examples[group] for group in groups)
+    ]
+
+    legends = {group: visualization_legend_html(group) for group in examples}
+    docs_path = Path(__file__).resolve().parents[1]
+    environment = Environment(
+        loader=FileSystemLoader(docs_path / "_templates"),
+        undefined=StrictUndefined,
+        keep_trailing_newline=True,
+    )
+    rendered = environment.get_template("visualizations.rst.jinja").render(
+        intro=(docs_path / "examples" / "README.rst").read_text(),
+        examples=examples,
+        legends=legends,
+        sections=sections,
+    )
+    destination = Path(gen_path) / "index.rst"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(rendered)
+
+    section_template = environment.get_template(
+        "visualization_section.rst.jinja"
+    )
+    for section in [*sections, "3-pool-multi-annotator"]:
+        owned_documents = [
+            (
+                f"{title} with Multiple Annotators <{document}>"
+                if group == "pool-multi-annotator"
+                else document
+            )
+            for group in section_groups.get(section, [])
+            for title, document in sorted(
+                documents[group], key=lambda item: item[0].casefold()
+            )
+        ]
+        destination = Path(gen_path) / section / "index.rst"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
+            section_template.render(
+                section=section,
+                examples=examples,
+                legends=legends,
+                documents=owned_documents,
+            )
+        )
 
 
 def _format_generated_python_script(file_path, line_length=79):
@@ -84,6 +491,46 @@ def _format_generated_python_script(file_path, line_length=79):
     )
 
 
+def generate_documentation_readme(src_path, dst_path):
+    """Make the README inclusions use this documentation build's pages.
+
+    The standalone README continues to link to the latest published docs.
+    Sphinx document links in this generated copy resolve within the current
+    build, including when served below a numbered version prefix.
+    """
+    content = Path(src_path).read_text()
+
+    def document_link(match):
+        label = " ".join(match[1].split())
+        document = "".join(match[2].split())
+        if document.endswith(".html"):
+            document = document[:-5]
+        return f":doc:`{label} </{document}>`"
+
+    content = re.sub(
+        r"`([^`]+?)\s*<https://scikit-activeml\s*\.github\.io/latest/([^>]+)>`_",
+        document_link,
+        content,
+    )
+    content = re.sub(
+        r":target: https://scikit-activeml\.github\.io/latest/(\S*)",
+        lambda match: f":target: {match[1] or 'index.html'}",
+        content,
+    )
+    content = re.sub(r"((?:image|figure)::\s+)docs/", r"\1/", content)
+    # The logo's wordmark is dark gray. Dark mode shows a light variant.
+    content = re.sub(
+        r"(\.\. image:: )\S+/(scikit-activeml-logo)\.png\n"
+        r"   :class: dark-light\n((?:   :.+\n)*)",
+        r"\1/logos/\2.png\n   :class: only-light\n\3\n"
+        r"\1/logos/\2-dark.png\n   :class: only-dark\n\3",
+        content,
+    )
+    destination = Path(dst_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content)
+
+
 def generate_api_reference_rst(gen_path):
     """Creates the api_reference.rst file in the specified gen_path.
 
@@ -93,7 +540,6 @@ def generate_api_reference_rst(gen_path):
         The path of the main directory in which all generated files should be
         created.
     """
-    path = os.path.join(os.path.basename(gen_path), "api_reference.rst")
     gen_path = os.path.join(os.path.basename(gen_path), "api")
     os.makedirs(os.path.abspath(gen_path), exist_ok=True)
     automodule(skactiveml, api_root_path=gen_path)
@@ -253,115 +699,114 @@ def generate_strategy_overview_rst(gen_path, json_data):
         file.write("#################\n")
         file.write("\n")
 
-        file.write("|\n\n")
-        # TODO: Replace image path.
-        file.write(".. image:: ../logos/scikit-activeml-query-strategy-overview.svg\n")
-        file.write("   :class: dark-light\n")
-        file.write("   :align: center\n")
-        file.write("   :width: 100%\n\n")
-        file.write("|\n\n")
-
         file.write(
-            f"This is an overview of all implemented pool- and stream-based "
-            f"active learning strategies, which are often divided into three"
-            f"main categories based on the utilities they compute for sample "
-            "selection:\n\n"
-            "1. **Informativeness-based** strategies mostly select samples "
-            "for which the model is most uncertain (e.g., via "
-            "information-theoretic measures).\n\n"
-            "2. **Representativeness-based** strategies select samples that "
-            "capture the overall data distribution (e.g., via clustering or"
-            "density estimation).\n\n"
-            "3. **Hybrid** strategies combine both criteria to select "
-            "samples that are informative and representative.\n\n"
+            "Each table entry is a query strategy, a variant, or a wrapped "
+            "configuration. Its API class links to the API reference and to "
+            "examples that use the class. The :doc:`Concepts </concepts>` "
+            "page defines the learning setting: task, target type, and "
+            "annotation type. Two further properties describe how a strategy "
+            "selects samples:\n\n"
+            "* **Selection principle:** informativeness-based strategies "
+            "select samples for which the model is uncertain. "
+            "Representativeness-based strategies select samples that "
+            "represent the data distribution, for example via clustering or "
+            "density estimation. Hybrid strategies combine both. Baselines, "
+            "such as random sampling, serve as reference points. Wrappers "
+            "take the principle of the strategy they wrap.\n"
+            "* **Pool batching:** top-k batches contain the samples with the "
+            "highest utilities. Diverse batches also avoid redundant "
+            "samples. Random batches select samples at random. A few "
+            "strategies select one sample per query. Stream strategies "
+            "decide for each arriving sample instead.\n\n"
+            "The :doc:`Visualizations </generated/sphinx_gallery_examples/"
+            "index>` catalog groups examples by the setup they "
+            "demonstrate.\n\n"
         )
-        file.write("\n")
-        file.write(
-            "Furthermore, we distinguish between **regression** and "
-            "**classification** as supervised learning tasks. Classification "
-            "targets may be **multi-label**, and labels can be provided by a "
-            "**single annotator** or "
-            "**multiple annotators**. Finally, a strategy builds a "
-            "batch of samples by either including the samples with "
-            "the **top-k** utilities or by including **diverse** samples "
-            "with high utility scores.\n\n"
-            "You can use the checkboxes below to filter the query strategies "
-            "based on these distinctions.\n"
-        )
-        file.write("\n")
+        # On narrow screens, the filter starts collapsed to a summary of the
+        # selected options.
         file.write(
             ".. raw:: html\n"
             "\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="regression">\n'
-            "   <label>Regression</label>\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="classification">\n '
-            "   <label>Classification</label>\n\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="multi-label">\n '
-            "   <label>Multi-Label</label>\n\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="top-k-batch">\n '
-            "   <label>Top-k-Batch</label>\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="diverse-batch">\n '
-            "   <label>Diverse-Batch</label>\n\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="single-annotator">\n '
-            "   <label>Single-Annotator</label>\n"
-            '   <input type="checkbox" class="input-tag" '
-            'value="multi-annotator">\n '
-            "   <label>Multi-Annotator</label>\n\n"
-            '   <p id="tag-filter-status"></p>\n'
+            '   <section id="strategy-filters" '
+            'class="strategy-filters strategy-filters-collapsed" '
+            'aria-labelledby="strategy-filter-title" '
+            'aria-describedby="strategy-filter-hint" hidden>\n'
+            '     <div class="strategy-filter-header">\n'
+            '       <h2 id="strategy-filter-title" '
+            'class="strategy-filter-title">Filter Strategies</h2>\n'
+            '       <button type="button" id="clear-strategy-filters" '
+            'class="strategy-filter-button">Clear all</button>\n'
+            '       <button type="button" id="toggle-strategy-filters" '
+            'class="strategy-filter-button strategy-filter-toggle" '
+            'aria-expanded="false" aria-controls="strategy-filter-body">'
+            "Show filters</button>\n"
+            "     </div>\n"
+            '     <p id="strategy-filter-summary" '
+            'class="strategy-filter-summary"></p>\n'
+            '     <div id="strategy-filter-body" '
+            'class="strategy-filter-body">\n'
+            '       <p id="strategy-filter-hint" '
+            'class="strategy-filter-hint">Choose your intended setup, or '
+            "leave a group on Any. Pool batching options apply to pool "
+            "strategies. With multiple annotators, a batch contains "
+            "sample–annotator pairs. Dimmed options match no entries "
+            "together with your other choices.</p>\n"
+            '       <span id="strategy-filter-empty-note" hidden>Matches no '
+            "entries together with your other choices.</span>\n"
+        )
+        for key, group_name, options in OVERVIEW_FILTERS:
+            file.write(
+                '       <fieldset class="strategy-filter-group" '
+                f'data-filter="{key}">\n'
+                f"         <legend>{group_name}</legend>\n"
+                '         <div class="strategy-filter-options">\n'
+            )
+            for value, label, pictogram in [("", "Any", None)] + options:
+                option_id = f"strategy-filter-{key}-{value or 'any'}"
+                checked = " checked" if not value else ""
+                any_class = "" if pictogram else " strategy-filter-any"
+                image = (
+                    '             <img class="dark-light" '
+                    f'src="../_static/strategy_filters/{pictogram}.svg" '
+                    'alt="" width="120" height="64">\n'
+                    if pictogram
+                    else ""
+                )
+                file.write(
+                    '           <label class="strategy-filter-option'
+                    f'{any_class}" for="{option_id}">\n'
+                    '             <input type="radio" '
+                    f'name="strategy-{key}" id="{option_id}" '
+                    f'value="{value}"{checked}>\n'
+                    f"{image}"
+                    f"             <span>{label}</span>\n"
+                    "           </label>\n"
+                )
+            file.write("         </div>\n       </fieldset>\n")
+        file.write(
+            "     </div>\n"
+            '     <p id="tag-filter-status" class="strategy-filter-status" '
+            'role="status" aria-atomic="true"></p>\n'
+            "   </section>\n"
         )
         file.write("\n")
 
-        # Iterate over the sections, ordered by their heading path so that
-        # one scenario heading covers all of its tasks.
-        known = [s for s in OVERVIEW_HEADINGS if s in strategy_table]
-        unknown = sorted(
-            s
-            for s in strategy_table
-            if len(s) > 0 and s not in OVERVIEW_HEADINGS
-        )
-        for section_name in unknown:
-            warnings.warn(
-                f'The gallery section "{section_name}" has no entry in '
-                f"`OVERVIEW_HEADINGS`, so it is described by its own "
-                f"`README.rst` instead of the shared heading vocabulary."
+        for scenario, table in strategy_table.items():
+            title = OVERVIEW_SCENARIOS[scenario]
+            file.write(".. raw:: html\n\n")
+            for legacy_id in OVERVIEW_LEGACY_IDS[scenario]:
+                file.write(f'   <span id="{legacy_id}"></span>\n')
+            file.write("\n")
+            file.write(f"{title}\n")
+            file.write("-" * column_width(title) + "\n\n")
+            file.write(
+                table_data_to_rst_table(
+                    table,
+                    widths="30 19 1 36 14",
+                    header_lines=1,
+                    classes="strategy-table stacked-table",
+                )
             )
-
-        current_scenario = None
-        for section_name in known + unknown:
-            # The examples root is not a section of its own.
-            if len(section_name) == 0:
-                continue
-            cats = strategy_table[section_name]
-            if section_name in OVERVIEW_HEADINGS:
-                scenario, task = OVERVIEW_HEADINGS[section_name]
-            else:
-                with open(
-                    os.path.join(
-                        os.path.dirname(gen_path),
-                        f"examples/{section_name}/README.rst",
-                    ),
-                    "r",
-                ) as f:
-                    scenario, task = f.readline().strip(), None
-
-            if scenario != current_scenario:
-                file.write(f"{scenario}\n")
-                file.write("".ljust(column_width(scenario), "-") + "\n")
-                file.write("\n")
-                current_scenario = scenario
-            if task is not None:
-                file.write(f"{task}\n")
-                file.write("".ljust(column_width(task), "~") + "\n")
-                file.write("\n")
-
-            # Iterate over the examples.
-            file.write(format_sections(cats, underline="^"))
             file.write("\n")
 
         file.write("References\n")
@@ -371,89 +816,102 @@ def generate_strategy_overview_rst(gen_path, json_data):
 
 
 def json_data_to_strategy_table(json_data, gen_path):
-    strategy_table = {}
-    head_line = ["Method", "Base Class", "Tags", "Reference"]
+    """Collect one capability table per acquisition scenario."""
+    rows_by_scenario = {scenario: [] for scenario in OVERVIEW_SCENARIOS}
+    # The hidden third column carries complete setups for browser filtering.
+    head_line = [
+        "Method",
+        "API class",
+        "Filter data",
+        "Properties",
+        "Reference",
+    ]
     rel_api_path = os.path.join(os.path.basename(gen_path), "api").replace(
         "\\", "/"
     )
 
     for section_name, section_items in json_data.items():
-        table = np.ndarray(shape=(0, 5))
         for data in section_items["data"]:
-
+            metadata = get_strategy_metadata(data)
             # Collect the data needed to generate the strategy overview.
             qs_name = data["class"]
             method = data["method"]
+            # Match the page title's capitalization without changing its URL.
+            title = data.get("title", method)
+            method_label = (
+                title if title.casefold() == method.casefold() else method
+            )
             package = skactiveml
             for subpackage in data["package"].split("."):
                 package = getattr(package, subpackage)
-            methods_text = (
-                f":doc:`{method} </generated/sphinx_gallery_examples/"
-                f"{section_name}/plot-{qs_name}-"
-                f'{method.replace(" ", "_")}>`'
-            )
+            methods_text = method_label
             strategy_text = (
                 f":doc:`{qs_name} </{rel_api_path}/"
                 f"{package.__name__}.{qs_name}>`"
             )
-            tags = " ".join(data["tags"])
+            filter_data = f"``{json.dumps(metadata)}``"
             ref_text = ""
             for ref in data["refs"]:
                 ref_text += f":footcite:t:`{ref}`, "
             ref_text = ref_text[0:-2]
-            category = (
-                data["category"]
-                if "category" in data.keys() and data["category"] != ""
-                else "Others"
+
+            # The category badge comes first, followed by badges with the
+            # filter's labels. Notes follow in a separate paragraph.
+            properties = [f":bdg-secondary:`{data['category']}`"]
+            properties.extend(
+                f":bdg:`{label}`"
+                for index, value, label in OVERVIEW_SETUP_LABELS
+                if any(
+                    setup[index] == value for setup in metadata["capabilities"]
+                )
+            )
+            notes = []
+            if data["class"] == "SubSamplingWrapper":
+                notes.append("Batch rule depends on wrapped strategy")
+            else:
+                properties.extend(
+                    f":bdg:`{OVERVIEW_BATCH_LABELS[value]}`"
+                    for value in metadata["batch"]
+                )
+            if metadata["conditional"]:
+                notes.append("Target type support depends on wrapped strategy")
+            if data.get("batch_note"):
+                notes.append(data["batch_note"])
+            properties_text = " ".join(properties)
+            if notes:
+                properties_text += (
+                    "\n\n"
+                    + ". ".join(note.rstrip(".") for note in notes)
+                    + "."
+                )
+            scenario = data["package"].split(".")[0]
+            rows_by_scenario[scenario].append(
+                [
+                    methods_text,
+                    strategy_text,
+                    filter_data,
+                    properties_text,
+                    ref_text,
+                ]
             )
 
-            table = np.append(
-                table,
-                [[methods_text, strategy_text, tags, ref_text, category]],
-                axis=0,
-            )
-
-        # Sort the table alphabetically.
-        table = sorted(table, key=lambda row: row[1])
-
-        # Build the strategy table.
-        strategy_table[section_name] = {}
-        for i, row in enumerate(table):
-            category = row[-1]
-            if category not in strategy_table[section_name].keys():
-                strategy_table[section_name][category] = np.array([head_line])
-            strategy_table[section_name][category] = np.append(
-                strategy_table[section_name][category], [row[:-1]], axis=0
-            )
-
-    return strategy_table
-
-
-def format_sections(cats, indent=0, underline="~"):
-    string = ""
-
-    # Iterate over the categories in the current paper.
-    for cat in sorted(cats):
-        if cat != "Others":
-            string += f"{cat}\n"
-            string += "".ljust(column_width(cat), underline) + "\n"
-            string += table_data_to_rst_table(
-                cats[cat], header_lines=1, indent=indent
-            )
-    if "Others" in cats.keys():
-        # 'Others' is the fallback, if no category is specified
-        # in the json file
-        string += "Others\n"
-        string += "".ljust(column_width("Others"), underline) + "\n"
-        string += table_data_to_rst_table(
-            cats["Others"], header_lines=1, indent=indent
+    # Sort by the displayed method, then the API class for duplicate names.
+    return {
+        scenario: [head_line]
+        + sorted(
+            rows,
+            key=lambda row: (
+                row[0].split(" <", 1)[0].casefold(),
+                row[1].casefold(),
+            ),
         )
-
-    return string
+        for scenario, rows in rows_by_scenario.items()
+        if rows
+    }
 
 
 def table_data_to_rst_table(
-    a, caption="", widths=None, header_lines=0, indent=0
+    a, caption="", widths=None, header_lines=0, indent=0, classes=None
 ):
     """Generates a rst-table and returns it as a string.
 
@@ -470,6 +928,8 @@ def table_data_to_rst_table(
         The number of rows to use in the table header.
     indent : int, optional (default=0)
         Number of spaces as indent in each line.
+    classes : str or None, default=None
+        Space-separated CSS classes for the table.
 
     Returns
     -------
@@ -481,6 +941,8 @@ def table_data_to_rst_table(
         f"{indents}.. list-table:: {caption}\n"
         f"{indents}   :header-rows: {header_lines}\n"
     )
+    if classes is not None:
+        table += f"{indents}   :class: {classes}\n"
     if widths is None:
         table += "\n"
     elif widths == "auto":
@@ -490,7 +952,8 @@ def table_data_to_rst_table(
     for row in a:
         table += f"{indents}   *"
         for column in row:
-            table += " - " + str(column) + f"\n{indents}    "
+            content = str(column).replace("\n", f"\n{indents}       ")
+            table += " - " + content + f"\n{indents}    "
         table = table[0 : -4 - indent]
     return table + "\n"
 
@@ -500,7 +963,7 @@ def generate_examples(
     json_path,
     example_notebook_directory,
     recursive=True,
-    version="latest"
+    version="latest",
 ):
     """
     Creates all example scripts for the specified package and returns the data
@@ -556,7 +1019,7 @@ def generate_examples(
                         local_dir_path=sub_dir_str,
                         dst=dst,
                         notebook_directory=example_notebook_directory,
-                        version=version
+                        version=version,
                     )
                     for filename in files
                 )
@@ -571,7 +1034,7 @@ def generate_examples(
                         local_dir_path=sub_dir_str,
                         dst=dst,
                         notebook_directory=example_notebook_directory,
-                        version=version
+                        version=version,
                     )
                 )
         for json_data_list in json_data_lists:
@@ -593,7 +1056,7 @@ def generate_examples(
 def _generate_single_example(
     filename, root, local_dir_path, dst, notebook_directory, version="latest"
 ):
-    """_summary_
+    """Generate examples or copy a gallery support file.
 
     Parameters
     ----------
@@ -635,7 +1098,7 @@ def _generate_single_example(
                     package=current_package,
                     template_path=os.path.abspath(data["template"]),
                     notebook_directory=notebook_directory,
-                    version=version
+                    version=version,
                 )
     elif not filename.startswith("template"):
         if filename.endswith(".py") or filename.endswith(".ipynb"):
@@ -662,7 +1125,7 @@ def generate_example_script(
     template_path,
     notebook_directory,
     google_colab_link=None,
-    version="latest"
+    version="latest",
 ):
     """
     Generates a python example file needed, for the 'sphinx-gallery' extension.
@@ -697,6 +1160,7 @@ def generate_example_script(
     # Validation of 'data'.
     if data["class"] not in package.__all__:
         raise ValueError(f'"{data["class"]}" is not in "{package}.__all__".')
+    check_example_setup(data)
 
     google_colab_link = check_google_colab_link(google_colab_link, version)
 
@@ -715,7 +1179,6 @@ def generate_example_script(
     file_path = os.path.join(dir_path, filename)
     # Create the file.
     with open(file_path, "w") as file:
-        code_blocks = []
         # Iterate over the 'blocks' and generate the corresponding strings
         # expected from sphinx-gallery.
         for block in data["sequence"]:
@@ -727,10 +1190,11 @@ def generate_example_script(
             elif block.startswith("text"):
                 block_str = format_text(data[block])
             elif block.startswith("code"):
-                code_blocks.append(data[block])
                 block_str = format_code(data[block])
             elif block.startswith("plot"):
-                block_str = format_plot(data, template_path)
+                block_str = format_plot(data, template_path) + format_legend(
+                    _example_setup(data)
+                )
             elif block.startswith("refs"):
                 block_str = format_refs(data[block])
 
@@ -769,26 +1233,6 @@ def format_title(title, first_title):
         block_str = "# %%\n" "# .. rubric:: " + title + ":\n"
 
     return block_str + "\n"
-
-
-def format_subtitle(title):
-    """
-    Generates the string for a subtitle of the example page, formatted for a
-    'sphinx-gallery' example script.
-
-    Parameters
-    ----------
-    title : str
-        The subtitle string.
-
-    Returns
-    -------
-    str : The formatted string for the example script.
-    """
-    block_str = (
-        "# %%\n" "# " + title + "\n" "# ".ljust(len(title) + 1, "-") + "\n\n"
-    )
-    return block_str
 
 
 def format_text(text):
@@ -879,6 +1323,8 @@ def format_plot(data, template_path):
                     new_str = new_str[0:-1]
                 else:
                     new_str = data[key]
+                    if key == "batch_size" and new_str == "adaptive":
+                        new_str = repr(new_str)
             else:
                 if len(splits) > 1:
                     new_str = splits[1]
@@ -887,6 +1333,27 @@ def format_plot(data, template_path):
 
             template_str = template_str.replace(finding, new_str)
     return template_str + "\n"
+
+
+def format_legend(group):
+    """
+    Generates the string for the legend of an example's animation, formatted
+    for a 'sphinx-gallery' example script. The animation's figure is deferred
+    to a closing ``plt.show()`` block so that the legend precedes the player.
+
+    Parameters
+    ----------
+    group : str
+        The visualization group of the example.
+
+    Returns
+    -------
+    str : The formatted string for the example script.
+    """
+    block_str = "# sphinx_gallery_defer_figures\n\n# %%\n# .. raw:: html\n#\n"
+    for line in visualization_legend_html(group).splitlines():
+        block_str += "#    " + line + "\n"
+    return block_str + "\n# %%\nplt.show()\n\n"
 
 
 def format_refs(refs: list):
@@ -925,46 +1392,6 @@ def format_refs(refs: list):
     return block_str + "\n"
 
 
-def dict_to_str(d, idx=None, allocator="=", key_as_string=False):
-    """Converts a dictionary into a string.
-    Parameters
-    ----------
-    d : dict
-        The dictionary to be converted.
-        Shape: {key1:value1,...} or {key1:[value1, value2,...],...} or a
-        combination of both.
-    idx: : dict, optional
-        If a key has multiple values, idx[key] chooses the used value for the
-        specific key. If idx is not given, the first value in the list is
-        always used. It is not necessary to specify all keys from d.
-        shape: {key1:int1,...}
-    allocator: str, optional (Default='=')
-        The allocator is used to separate the key and the value.
-
-    Returns
-    -------
-    str : dict_ as String. Shape: 'key1=value[idx[key1]], key2...' or
-             'key1=value1, key2=value2...' or a combination of both.
-    """
-    dd_str = ""
-    for key, value in d.items():
-        if not isinstance(value, list):
-            value = [value]
-        if idx is not None and key in idx.keys():
-            value = value[idx[key]]
-        else:
-            value = value[0]
-        key = str(key)
-        if key_as_string:
-            if not (
-                (key.startswith('"') and key.endswith('"'))
-                or (key.startswith("'") and key.endswith("'"))
-            ):
-                key = '"' + key + '"'
-        dd_str += str(key) + allocator + value + ", "
-    return dd_str[0:-2]
-
-
 def generate_tutorials(src_path, dst_path, dst_path_colab, version="latest"):
     """Includes the tutorials folder from the git root, such that tutorials are
     included in the documentation. Effectively this function copies all
@@ -994,13 +1421,13 @@ def generate_tutorials(src_path, dst_path, dst_path_colab, version="latest"):
         dst_path,
         colab_notebook_path=dst_path_colab,
         show_installation_code=False,
-        version=version
+        version=version,
     )
     post_process_tutorials(
         dst_path_colab,
         colab_notebook_path=dst_path_colab,
         show_installation_code=True,
-        version=version
+        version=version,
     )
 
 
@@ -1009,7 +1436,7 @@ def post_process_tutorials(
     colab_notebook_path,
     show_installation_code=False,
     google_colab_link=None,
-    version="latest"
+    version="latest",
 ):
     """This function allows to post-process the tutorial notebooks. In
     particular, the placeholder (<colab_link>) within notebooks are replaced
@@ -1053,9 +1480,40 @@ def post_process_tutorials(
                 processed_file_content,
                 file_path_colab,
                 google_colab_link,
-                version
+                version,
             )
             if show_installation_code:
+                # Sphinx resolves document-source links in rendered notebooks.
+                # Colab needs absolute, version-specific HTML destinations.
+                notebook = json.loads(processed_file_content)
+                for cell in notebook["cells"]:
+                    if cell["cell_type"] != "markdown":
+                        continue
+                    source = cell["source"]
+                    lines = [source] if isinstance(source, str) else source
+
+                    def documentation_link(match):
+                        page = os.path.normpath(
+                            os.path.join("generated/tutorials", match[1])
+                        ).replace(os.sep, "/")
+                        page = re.sub(r"\.rst(?=#|$)", ".html", page)
+                        return (
+                            "](https://scikit-activeml.github.io/"
+                            f"{version}/{page})"
+                        )
+
+                    lines = [
+                        re.sub(
+                            r"\]\((\.\./(?:\.\./)?[^\s)]+\.(?:rst|html)(?:#[^\s)]+)?)\)",
+                            documentation_link,
+                            line,
+                        )
+                        for line in lines
+                    ]
+                    cell["source"] = (
+                        lines[0] if isinstance(source, str) else lines
+                    )
+                processed_file_content = json.dumps(notebook)
                 processed_file_content = uncomment_installation_code(
                     processed_file_content
                 )
@@ -1092,11 +1550,8 @@ def add_orphan_metadata(file_content):
 
 
 def replace_colab_link(
-        file_content,
-        colab_path,
-        google_colab_link=None,
-        version="latest"
-    ):
+    file_content, colab_path, google_colab_link=None, version="latest"
+):
     """This function replaces the placeholder (<colab_link>) within
     `file_content` with the link that matches the location once the notebook is
     included into the deployed documentation.
@@ -1129,7 +1584,7 @@ def replace_colab_link(
     return output
 
 
-def check_google_colab_link(google_colab_link, version='latest'):
+def check_google_colab_link(google_colab_link, version="latest"):
     """This function checks if `google_colab_link` is a string. If it is, it is
     returned as is. If it is `None`, a valid string that points to the official
     scikit-activeml documentation is returned.
@@ -1182,173 +1637,6 @@ def uncomment_installation_code(file_content):
     repl = r'"\1"'
     output = re.sub(pattern=pattern, repl=repl, string=output)
     return output
-
-
-def export_legend(handles, labels, ax, path="legend.pdf", expand=None, ncol=4):
-    if expand is None:
-        expand = [-5, -5, 5, 5]
-
-    ax.axis("off")
-    legend = ax.legend(
-        handles,
-        labels,
-        loc=3,
-        framealpha=1,
-        frameon=True,
-        ncol=ncol,
-        mode="expand",
-        bbox_to_anchor=(0.0, 0.0, 1.0, 1.0),
-        fontsize=8,
-    )
-
-    fig = legend.figure
-    fig.canvas.draw()
-    bbox = legend.get_window_extent()
-    bbox = bbox.from_extents(*(bbox.extents + np.array(expand)))
-    bbox = bbox.transformed(fig.dpi_scale_trans.inverted())
-    fig.savefig(os.path.abspath(path), dpi="figure", bbox_inches=bbox)
-    plt.close(fig)
-
-
-def generate_stream_classification_legend(path):
-    handles = []
-    fig, ax = plt.subplots(1, 1, figsize=(8, 4), tight_layout=True)
-    labels = []
-
-    labels.append("Sample Of Class 0")
-    handles.append(ax.plot([], [], color="blue")[0])
-    labels.append("Sample Of Class 1")
-    handles.append(ax.plot([], [], color="red")[0])
-    labels.append("Unlabled Sample")
-    handles.append(ax.plot([], [], color="grey")[0])
-    labels.append("Current Sample")
-    handles.append(ax.plot([], [], color="grey", linewidth=3)[0])
-    labels.append("Decision Boundary")
-    handles.append(ax.plot([], [], color="black")[0])
-
-    export_legend(handles, labels, ax, path=path)
-
-
-def generate_classification_legend(path):
-    handles = []
-    labels = []
-    fig, ax = plt.subplots(1, 1, figsize=(8, 4), tight_layout=True)
-
-    labels.append("Decision Boundary")
-    handles.append(ax.plot([], [], color="black")[0])
-    labels.append("Labeled Sample")
-    handles.append(
-        ax.scatter([], [], marker=".", color="gray", s=100, alpha=0.8)
-    )
-    labels.append("Sample Of Class 0")
-    handles.append(ax.scatter([], [], marker=".", color="blue"))
-    labels.append("Sample Of Class 1")
-    handles.append(ax.scatter([], [], marker=".", color="red"))
-    labels.append("75% Confidence Class 0")
-    handles.append(ax.plot([], [], color="blue", ls="--")[0])
-    labels.append("75% Confidence Class 1")
-    handles.append(ax.plot([], [], color="red", ls="--")[0])
-    labels.append("High Utility Score")
-    handles.append(mpatches.Patch(color="green", alpha=1.0))
-    labels.append("Low Utility Score")
-    handles.append(mpatches.Patch(color="green", alpha=0.2))
-
-    export_legend(handles, labels, ax, path=path)
-
-
-def generate_regression_legend(path):
-    handles = []
-    labels = []
-    fig, ax = plt.subplots(1, 1, figsize=(8, 4), tight_layout=True)
-
-    handles.append(ax.plot([], [], color="black")[0])
-    labels.append("Regression Curve")
-    handles.append(ax.plot([], [], color="green")[0])
-    labels.append("Utilitiy Score")
-    handles.append(ax.scatter([], [], marker=".", color="lightblue", s=100))
-    labels.append("Unlabeled Sample")
-    handles.append(ax.scatter([], [], marker=".", color="orange", s=100))
-    labels.append("Labeled Sample")
-
-    export_legend(handles, labels, ax, path=path)
-
-
-def generate_multi_annotator_pool_legend(path):
-    handles = []
-    labels = []
-    fig, ax = plt.subplots(1, 1, figsize=(8, 4), tight_layout=True)
-    handles.append(plt.Rectangle((0, 0), 1, 1, color="grey"))
-    labels.append("Requested Labels (Total)")
-    handles.append(
-        Line2D(
-            [0],
-            [0],
-            color="black",
-            markerfacecolor="black",
-            markeredgecolor="black",
-            linewidth=0.5,
-            markeredgewidth=0.2,
-        )
-    )
-    labels.append("AP = Annotator Performance")
-    handles.append(
-        Line2D(
-            [0],
-            [0],
-            color="black",
-            markerfacecolor="black",
-            markeredgecolor="black",
-            linewidth=0.5,
-            markeredgewidth=0.2,
-        )
-    )
-    labels.append(r"$\widehat{\text{AP}}$ = Estimated Annotator Performance")
-    handles.append(
-        Line2D(
-            [0],
-            [0],
-            marker="X",
-            color="w",
-            markerfacecolor=plt.get_cmap("coolwarm")(0),
-            markersize=10,
-        ),
-    )
-    labels.append("Erroneous majority vote for class 0")
-    handles.append(
-        Line2D(
-            [0],
-            [0],
-            marker="X",
-            color="w",
-            markerfacecolor=plt.get_cmap("coolwarm")(0.99),
-            markersize=10,
-        ),
-    )
-    labels.append("Erroneous majority vote for class 1")
-    handles.append(
-        Line2D(
-            [0],
-            [0],
-            marker="o",
-            color="w",
-            markerfacecolor=plt.get_cmap("coolwarm")(0),
-            markersize=10,
-        ),
-    )
-    labels.append("Correct majority vote for class 0")
-    handles.append(
-        Line2D(
-            [0],
-            [0],
-            marker="o",
-            color="w",
-            markerfacecolor=plt.get_cmap("coolwarm")(0.99),
-            markersize=10,
-        ),
-    )
-    labels.append("Correct majority vote for class 1")
-
-    export_legend(handles, labels, ax, path=path, ncol=3)
 
 
 def generate_switcher(

@@ -4,6 +4,32 @@ import sys
 from pathlib import Path
 
 
+def link_code_snippets(text: str, ref: str | None = None) -> str:
+    """
+    Replace the collapsible code snippets with links named by their
+    summaries. The links lead to the README on GitHub at the release tag
+    `ref`, or at the development branch without a tag.
+
+    PyPI cannot collapse the snippets, so they would push the installation
+    far down the page.
+    """
+    url = (
+        "https://github.com/scikit-activeml/scikit-activeml/blob/"
+        f"{ref or 'development'}/README.rst"
+    )
+
+    def links(match):
+        titles = re.findall(r"<b>(.*?)</b>", match[1])
+        return "\n\n".join(f"`{title} <{url}>`__" for title in titles) + "\n"
+
+    return re.sub(
+        r"^\.\. code_snippets_start\n(.*?)^\.\. code_snippets_end\n",
+        links,
+        text,
+        flags=re.DOTALL | re.MULTILINE,
+    )
+
+
 def transform_raw_blocks(text):
     """
     Process `.. raw::` blocks:
@@ -131,17 +157,38 @@ def ensure_blank_before_code_blocks(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def main(src, dst):
+def resolve_image_paths(text: str, ref: str | None = None) -> str:
+    """
+    Turn the README's relative image paths into raw GitHub URLs at the
+    release tag `ref`, or at the development branch without a tag.
+
+    PyPI keeps each release's README, but loads its images from their URLs.
+    Tagged URLs show the images of that release.
+    """
+    target = f"refs/tags/{ref}" if ref else "refs/heads/development"
+    return re.sub(
+        r"((?:image|figure)::\s+)(docs/)",
+        rf"\1https://raw.githubusercontent.com/scikit-activeml/"
+        rf"scikit-activeml/{target}/\2",
+        text,
+    )
+
+
+def main(src, dst, ref=None):
     src_path = Path(src)
     dst_path = Path(dst)
     text = src_path.read_text(encoding="utf8")
+    text = link_code_snippets(text, ref)
     text = transform_raw_blocks(text)
     text = cleanup_html_fragments(text)
     text = ensure_blank_before_code_blocks(text)
+    text = resolve_image_paths(text, ref)
     dst_path.write_text(text, encoding="utf8")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("Usage: clean_readme_for_pypi.py SRC_RST DST_RST")
-    main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) not in (3, 4):
+        raise SystemExit(
+            "Usage: clean_readme_for_pypi.py SRC_RST DST_RST [RELEASE_TAG]"
+        )
+    main(*sys.argv[1:])

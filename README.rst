@@ -1,16 +1,17 @@
 .. intro_start
 
-.. image:: https://raw.githubusercontent.com/scikit-activeml/scikit-activeml/master/docs/logos/scikit-activeml-logo.png
+.. image:: docs/logos/scikit-activeml-logo.png
    :class: dark-light
    :align: center
    :width: 40%
+   :alt: scikit-activeml
 
 |
 
 ==========================================================================
 A Comprehensive and User-Friendly Active Learning Library
 ==========================================================================
-|Doc| |Codecov| |PythonVersion| |PyPi| |Black| |Downloads| |Paper|
+|Doc| |Codecov| |PythonVersion| |PyPi| |Downloads| |Paper|
 
 .. |Doc| image:: https://img.shields.io/badge/docs-latest-green
    :target: https://scikit-activeml.github.io/latest/
@@ -18,7 +19,7 @@ A Comprehensive and User-Friendly Active Learning Library
 .. |Codecov| image:: https://codecov.io/gh/scikit-activeml/scikit-activeml/branch/master/graph/badge.svg
    :target: https://app.codecov.io/gh/scikit-activeml/scikit-activeml
 
-.. |PythonVersion| image:: https://img.shields.io/badge/python-3.11%20%7C3.12%20%7C3.13%20%7C3.14-blue.svg
+.. |PythonVersion| image:: https://img.shields.io/pypi/pyversions/scikit-activeml.svg
    :target: https://pypi.org/project/scikit-activeml/
 
 .. |PyPi| image:: https://badge.fury.io/py/scikit-activeml.svg
@@ -27,35 +28,53 @@ A Comprehensive and User-Friendly Active Learning Library
 .. |Paper| image:: https://img.shields.io/badge/paper-JMLR-blue.svg
    :target: https://jmlr.org/papers/v27/25-1999.html
 
-.. |Black| image:: https://img.shields.io/badge/code%20style-black-000000.svg
-   :target: https://github.com/psf/black
-
 .. |Downloads| image:: https://static.pepy.tech/badge/scikit-activeml
    :target: https://www.pepy.tech/projects/scikit-activeml
 
-Machine learning models often require substantial amounts of training data to perform effectively.
-While unlabeled data can be gathered with relative ease, labeling is typically difficult,
-time-consuming, or expensive. Active learning addresses this challenge by querying labels
-for the most informative samples, achieving high performance with fewer labeled examples.
-With this goal in mind, **scikit-activeml** has been developed as a Python library for active
-learning on top of `scikit-learn <https://scikit-learn.org/stable/>`_. As a
-result, it natively supports **deep active learning** via
-`skorch <https://skorch.readthedocs.io/en/stable/>`__. Illustrations for pool-based and stream-based active learning with code
-snippets are given below:
+**scikit-activeml** is a Python library for active learning. Labeling data is
+often difficult, time-consuming, or expensive. Active learning aims to reduce
+labeling effort by selecting informative samples for annotation.
+The library builds on `scikit-learn <https://scikit-learn.org/stable/>`_ and
+supports deep learning with PyTorch via
+`skorch <https://skorch.readthedocs.io/en/stable/>`__.
+
+- **Over 60 query strategies** for pool-based and stream-based active
+  learning, from uncertainty sampling to BADGE.
+- **Many learning tasks**: classification and regression, single-output and
+  multi-label, with labels from one or multiple annotators.
+- **scikit-learn interface**: use scikit-learn classifiers and regressors,
+  and mark unlabeled samples as missing labels in ``y``.
+- **Deep active learning**: train PyTorch modules via skorch and query with
+  their learned embeddings.
+- **Peer-reviewed**: published in the Journal of Machine Learning Research.
+
+To learn the basic cycle, read the
+`Concepts <https://scikit-activeml.github.io/latest/concepts.html>`_ page and
+the tutorial
+`Pool-based Active Learning: Getting Started <https://scikit-activeml.github.io/latest/generated/tutorials/00_pool_getting_started.html>`_.
+The animations below show pool-based and stream-based active learning on
+real data, together with the code that produces them:
 
 
 .. list-table::
    :widths: 50 50
    :header-rows: 0
 
-   * - .. image:: https://raw.githubusercontent.com/scikit-activeml/scikit-activeml/refs/heads/development/docs/logos/readme_pool.gif
+   * - .. image:: docs/logos/readme_pool.gif
           :width: 100%
-     - .. image:: https://raw.githubusercontent.com/scikit-activeml/scikit-activeml/refs/heads/development/docs/logos/readme_stream.gif
+          :alt: Pool-based active learning with BADGE on Reuters news: the
+                labeled samples in a t-SNE plot and the learning curve
+     - .. image:: docs/logos/readme_stream.gif
           :width: 100%
+          :alt: Stream-based active learning with Split on CIFAR-10 images:
+                the labeled samples in a t-SNE plot, the share of labels,
+                and the learning curve
 
 .. raw:: html
 
    <div style="clear: both;"></div>
+
+.. code_snippets_start
 
 .. raw:: html
 
@@ -73,7 +92,7 @@ Unlabeled data is represented by the value :code:`missing_label` in the
 label vector :code:`y_train`. Note that the packages `torch <https://pytorch.org/>`_,
 `sentence_transformers <https://www.sbert.net/>`_, and `datasets
 <https://huggingface.co/docs/datasets/en/quickstart>`_ are not included in the
-default :code:`skactiveml` installation and must be installed separately. You
+default scikit-activeml installation and must be installed separately. You
 can do this via:
 
 .. code-block:: bash
@@ -82,7 +101,7 @@ can do this via:
    pip install -U 'scikit-activeml[opt]' datasets sentence-transformers
 
 Note that you might need to adjust this command for GPU support with
-:code:`torch`.
+PyTorch.
 
 .. code-block:: python
 
@@ -100,6 +119,9 @@ Note that you might need to adjust this command for GPU support with
    # Define the device depending on its availability.
    device = "cuda" if torch.cuda.is_available() else "cpu"
 
+   # Seed the initialization and training of the network.
+   torch.manual_seed(0)
+
    # Load data from Huggingface and encode it via `sentence_transformers`.
    ds_train = load_dataset("yangwang825/reuters-21578", split="train")
    ds_test = load_dataset("yangwang825/reuters-21578", split="test")
@@ -115,16 +137,16 @@ Note that you might need to adjust this command for GPU support with
    # - classification logits,
    # - learned sample embeddings.
    class ClassificationModule(nn.Module):
-        def __init__(self, n_features, n_classes, n_hidden_units):
-            super().__init__()
-            self.linear_1 = nn.Linear(n_features, n_hidden_units)
-            self.linear_2 = nn.Linear(n_hidden_units, n_classes)
-            self.activation = nn.ReLU()
+       def __init__(self, n_features, n_classes, n_hidden_units):
+           super().__init__()
+           self.linear_1 = nn.Linear(n_features, n_hidden_units)
+           self.linear_2 = nn.Linear(n_hidden_units, n_classes)
+           self.activation = nn.ReLU()
 
-        def forward(self, x):
-            x_embed = self.linear_1(x)
-            logits = self.linear_2(self.activation(x_embed))
-            return logits, x_embed
+       def forward(self, x):
+           x_embed = self.linear_1(x)
+           logits = self.linear_2(self.activation(x_embed))
+           return logits, x_embed
 
    # Wrap your torch module via a `skactiveml` wrapper, which requires the
    # definition of training parameters.
@@ -168,6 +190,7 @@ Note that you might need to adjust this command for GPU support with
    qs = Badge(
        missing_label=missing_label,
        clf_embedding_flag_name={"extra_outputs": "emb"},
+       random_state=0,
    )
 
    # Define the active learning parameters.
@@ -206,12 +229,12 @@ The following snippet implements a stream-based active learning cycle over
 300 time steps on CIFAR-10 embeddings computed with the pretrained DINOv2
 vision transformer. A PyTorch-based classifier
 (wrapped via :code:`SkorchClassifier`) is trained online, and the
-Split query strategy is used with a labeling budget of 10% of the
-stream. Unlabeled data is represented by the value :code:`missing_label` in
+Split query strategy is used with a labeling budget of 10%, which its
+budget manager tracks over about the last 100 samples. Unlabeled data is represented by the value :code:`missing_label` in
 the label vector :code:`y_train`. Note that the packages `torch <https://pytorch.org/>`_,
 `transformers <https://huggingface.co/docs/transformers/en/quicktour>`_, and `datasets
 <https://huggingface.co/docs/datasets/en/quickstart>`_ are not included in the
-default :code:`skactiveml` installation and must be installed separately.
+default scikit-activeml installation and must be installed separately.
 
 .. code-block:: bash
 
@@ -219,7 +242,7 @@ default :code:`skactiveml` installation and must be installed separately.
    pip install -U 'scikit-activeml[opt]' datasets transformers
 
 Note that you might need to adjust this command for GPU support with
-:code:`torch`.
+PyTorch.
 
 .. code-block:: python
 
@@ -237,7 +260,10 @@ Note that you might need to adjust this command for GPU support with
    # Define the device depending on its availability.
    device = "cuda" if torch.cuda.is_available() else "cpu"
 
-   # Load data.
+   # Seed the initialization and training of the network.
+   torch.manual_seed(0)
+
+   # Load data and embed the stream and test images.
    ds = load_dataset("cifar10")
    processor = AutoImageProcessor.from_pretrained(
        "facebook/dinov2-small", use_fast=True
@@ -249,11 +275,13 @@ Note that you might need to adjust this command for GPU support with
            out = model(**inputs).last_hidden_state[:, 0]
        batch["emb"] = out.cpu().numpy()
        return batch
-   ds = ds.map(embed, batched=True, batch_size=128)
-   X_stream = np.stack(ds["train"]["emb"], dtype=np.float32)[:300]
-   y_stream = np.array(ds["train"]["label"], dtype=np.int64)[:300]
-   X_test = np.stack(ds["test"]["emb"], dtype=np.float32)
-   y_test = np.array(ds["test"]["label"], dtype=np.int64)
+   ds_stream = ds["train"].select(range(300))
+   ds_stream = ds_stream.map(embed, batched=True, batch_size=128)
+   ds_test = ds["test"].map(embed, batched=True, batch_size=128)
+   X_stream = np.stack(ds_stream["emb"], dtype=np.float32)
+   y_stream = np.array(ds_stream["label"], dtype=np.int64)
+   X_test = np.stack(ds_test["emb"], dtype=np.float32)
+   y_test = np.array(ds_test["label"], dtype=np.int64)
    n_features, classes = X_stream.shape[1], np.unique(y_stream)
    missing_label = -1
 
@@ -301,7 +329,7 @@ Note that you might need to adjust this command for GPU support with
        missing_label=missing_label,
    ).initialize()
 
-   # Initialize training data as empty lists.
+   # Start the stream with zero initial labels.
    y_train = np.full_like(y_stream, missing_label)
 
    # Execute active learning cycle.
@@ -324,29 +352,27 @@ Note that you might need to adjust this command for GPU support with
 
    </details>
 
+.. code_snippets_end
+
 .. intro_end
 
 .. user_installation_start
 
 💾 User Installation
 --------------------
-In most cases, we recommend installing scikit-activeml together with the
-optional dependencies for better support of **deep active learning**:
+We recommend installing scikit-activeml with the optional dependencies, which
+include skorch for **deep active learning**:
 
 .. code-block:: bash
 
    pip install -U 'scikit-activeml[opt]'
 
-The ``opt`` installs additional packages such as ``skorch`` to enable
-more sophisticated deep learning support.
-Version constraints are chosen to be reasonably flexible so that scikit-activeml
-can integrate well into an existing environment. The optional deep learning functionality
-(via ``skorch``) assumes that ``torch`` (PyTorch) is already installed in
-your environment. Since the correct PyTorch build depends on your hardware
-and CUDA setup, we do **not** install PyTorch automatically.
-
-    Please install PyTorch separately by following the installation
-    instructions of from `skorch <https://github.com/skorch-dev/skorch?tab=readme-ov-file#pytorch>`__.
+The deep learning support expects PyTorch in your environment. Since the
+right PyTorch build depends on your hardware and CUDA setup, scikit-activeml
+does **not** install PyTorch. Install it by following the
+`PyTorch instructions of skorch <https://github.com/skorch-dev/skorch?tab=readme-ov-file#pytorch>`__.
+Version constraints are kept flexible so that scikit-activeml fits into
+existing environments.
 
 .. raw:: html
 
@@ -382,9 +408,8 @@ downgrades within your existing environment.
    pip install -U 'scikit-activeml[max,opt_max]'
 
 This setup uses the versions listed in ``requirements_max.txt`` and
-``requirements_opt_max.txt`` and corresponds to the configuration used in
-our continuous integration tests. You can also install only the maximum
-tested core dependencies via:
+``requirements_opt_max.txt``, the newest versions tested for this release.
+You can also install only the maximum tested core dependencies via:
 
 .. code-block:: bash
 
@@ -396,17 +421,63 @@ tested core dependencies via:
 
 .. user_installation_end
 
+.. quickstart_start
+
+🚀 Quickstart
+-------------
+The following snippet needs only the minimal installation and runs in a few
+seconds. Starting from 10 random labels on the digits dataset, BADGE selects
+5 samples per cycle, and a logistic regression is retrained on the labels
+acquired so far.
+
+.. code-block:: python
+
+   import numpy as np
+   from sklearn.datasets import load_digits
+   from sklearn.linear_model import LogisticRegression
+   from sklearn.model_selection import train_test_split
+
+   from skactiveml.classifier import SklearnClassifier
+   from skactiveml.pool import Badge
+   from skactiveml.utils import MISSING_LABEL, is_labeled
+
+   X, y_true = load_digits(return_X_y=True)
+   X_pool, X_test, y_pool, y_test = train_test_split(X, y_true, random_state=0)
+
+   # Start with 10 random labels. `MISSING_LABEL` marks unlabeled samples.
+   rng = np.random.default_rng(0)
+   y = np.full(len(y_pool), MISSING_LABEL)
+   init_idx = rng.choice(len(y_pool), size=10, replace=False)
+   y[init_idx] = y_pool[init_idx]
+
+   clf = SklearnClassifier(
+       LogisticRegression(max_iter=1000), classes=np.unique(y_true)
+   )
+   qs = Badge(random_state=0)
+
+   clf.fit(X_pool, y)
+   for cycle in range(18):
+       query_idx = qs.query(X=X_pool, y=y, clf=clf, fit_clf=False, batch_size=5)
+       y[query_idx] = y_pool[query_idx]  # Replace with your labeling process.
+       clf.fit(X_pool, y)
+
+   accuracy = clf.score(X_test, y_test)
+   print(f"Accuracy with {is_labeled(y).sum()} labels: {accuracy:.2f}")
+
+.. quickstart_end
+
 .. overview_start
 
 🗂️ Query Strategy Overview
 --------------------------
-For better orientation, we provide an `overview <https://scikit-activeml
-.github.io/latest/generated/strategy_overview.html>`_
-(including paper references and `visual examples <https://scikit-activeml.github.io/latest/generated/sphinx_gallery_examples/index.html>`_)
-of the over **60 query strategies** implemented by ``skactiveml``. The
-following mind map illustrates different attributes of a query strategy.
+Use the `overview <https://scikit-activeml
+.github.io/latest/generated/strategy_overview.html>`_ to find query strategies
+for your learning setting. It filters strategies by the properties shown
+below and provides paper references and
+`visual examples <https://scikit-activeml.github.io/latest/generated/sphinx_gallery_examples/index.html>`_.
 
-.. image:: https://raw.githubusercontent.com/scikit-activeml/scikit-activeml/refs/heads/development/docs/logos/scikit-activeml-query-strategy-overview.svg
+.. image:: docs/logos/query-strategy-properties.svg
+   :alt: Query strategy properties: task, target type, annotation type, selection principle, and pool batching
    :class: dark-light
    :align: center
    :width: 100%
@@ -425,43 +496,57 @@ modality, and models used in the tutorial.
 
 .. list-table::
    :header-rows: 1
-   :class: no-tag-filter
+   :class: tutorial-summary-table stacked-table
 
    * - Tutorial
      - Scenario
      - Task
      - Data
      - Model
-   * - `Deep Active Learning for Fine-tuning Vision Transformers <https://scikit-activeml.github.io/latest/generated/tutorials/01_deep_pool_al_with_skorch>`_
+   * - `Deep Active Learning by Fine-tuning DINOv2 <https://scikit-activeml.github.io/latest/generated/tutorials/01_deep_pool_al_with_skorch.html>`_
      - Pool
      - Classification
      - Image
-     - - Vision Transformer with Full Fine-tuning
-   * - `Pool-based Multilabel Active Learning: Getting Started <https://scikit-activeml.github.io/latest/generated/tutorials/30_pool_multilabel_getting_started>`_
+     - - DINOv2 with a trainable backbone and classification head
+   * - `Pool-based Multi-label Active Learning: Getting Started <https://scikit-activeml.github.io/latest/generated/tutorials/30_pool_multilabel_getting_started.html>`_
      - Pool
-     - Multilabel Classification
+     - Classification
      - Audio
-     - - Perch v2 Embeddings with Multi-layer Perceptron Probing
-   * - `Advanced Active Learning for Regression Tasks <https://scikit-activeml.github.io/latest/generated/tutorials/07_pool_advanced_regression>`_
+     - - Perch v2 embeddings and an MLP
+   * - `Advanced Pool-based Active Learning for Regression <https://scikit-activeml.github.io/latest/generated/tutorials/07_pool_advanced_regression.html>`_
      - Pool
      - Regression
      - Tabular
-     - - Extreme Gradient Boosted Tree
-       - Multi-layer Perceptron
-       - Random Forest
-   * - `Stream-based Active Learning: Getting Started <https://scikit-activeml.github.io/latest/generated/tutorials/20_stream_getting_started>`_
+     - - Gradient-boosted trees (XGBoost)
+       - MLP
+       - Random forest
+   * - `Stream-based Active Learning with scikit-learn, River, and CapyMOA <https://scikit-activeml.github.io/latest/generated/tutorials/20_stream_getting_started.html>`_
      - Stream
      - Classification
      - Text
-     - - SentenceTransformers embeddings with classifiers from scikit-learn, River, CapyMOA
+     - - SentenceTransformer embeddings with scikit-learn, River, and CapyMOA classifiers
 
 .. examples_end
+
+.. contributing_start
+
+🤝 Contributing
+---------------
+Contributions are welcome, from bug reports to new query strategies. The
+`contributing guide <https://scikit-activeml.github.io/latest/contributing.html>`_
+explains how to set up a development environment, add a query strategy, and
+open a pull request. Ask questions in
+`GitHub Discussions <https://github.com/scikit-activeml/scikit-activeml/discussions>`_
+and report bugs in
+`GitHub Issues <https://github.com/scikit-activeml/scikit-activeml/issues>`_.
+
+.. contributing_end
 
 .. citing_start
 
 📝 Citing
 ---------
-If you use ``skactiveml`` in your research or projects, please cite the
+If you use scikit-activeml in your research or projects, please cite the
 following work and consider starring the repository to help others discover it:
 
 .. code-block:: bibtex

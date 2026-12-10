@@ -6,6 +6,13 @@
     "category" : "Hybrid",
     "template" : "examples/template_pool.py",
     "tags" : ["pool",  "classification", "single-annotator", "diverse-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "diverse-batch"
+    },
+    "batch_size" : "1",
     "title" : "Density-Diversity-Distribution-Distance Sampling (4DS)",
     "refs" : ["reitmaier2013let"],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -13,8 +20,8 @@
     "import_misc" : ["from skactiveml.pool import FourDs",
                      "from sklearn.mixture import GaussianMixture"],
     "import_clf" : "from skactiveml.classifier import MixtureModelClassifier",
-    "init_clf" : "MixtureModelClassifier(classes=[0, 1], mixture_model=GaussianMixture(n_components=5))",
-    "init_qs" : "FourDs()",
+    "init_clf" : "MixtureModelClassifier(classes=[0, 1], mixture_model=GaussianMixture(n_components=5, random_state=random_state), random_state=random_state)",
+    "init_qs" : "FourDs(random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf"
   },
   {
@@ -24,6 +31,13 @@
     "category" : "Hybrid",
     "template" : "examples/template_pool_batch.py",
     "tags" : ["pool",  "classification", "single-annotator", "diverse-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "diverse-batch"
+    },
+    "batch_size" : "4",
     "title" : "Batch Density-Diversity-Distribution-Distance Sampling (4DS)",
     "refs" : ["reitmaier2013let"],
     "sequence" : ["title", "text_0", "plot", "refs"],
@@ -31,8 +45,8 @@
     "import_misc" : ["from skactiveml.pool import FourDs",
                      "from sklearn.mixture import GaussianMixture"],
     "import_clf" : "from skactiveml.classifier import MixtureModelClassifier",
-    "init_clf" : "MixtureModelClassifier(classes=[0, 1], mixture_model=GaussianMixture(n_components=5))",
-    "init_qs" : "FourDs()",
+    "init_clf" : "MixtureModelClassifier(classes=[0, 1], mixture_model=GaussianMixture(n_components=5, random_state=random_state), random_state=random_state)",
+    "init_qs" : "FourDs(random_state=random_state)",
     "query_params" : "X=X, y=y, clf=clf"
   }
 ]

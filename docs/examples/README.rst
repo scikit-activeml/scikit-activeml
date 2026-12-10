@@ -1,11 +1,10 @@
-:orphan:
+.. _visualizations:
 
 Visualizations
 ==============
 
-On this page, we illustrate how different query strategies behave across
-various active learning scenarios. To this end, we generate synthetic,
-low-dimensional toy datasets that allow us to visualize the distribution of
-samples selected for labeling in feature space. Each example consists of an
-animation and accompanying code that plot the results across individual
-active learning cycles.
+Each animation shows a query strategy selecting samples from a small synthetic
+dataset. Open a card for its explanation and code. Each example shows one
+setup, and the :doc:`Strategy Overview </generated/strategy_overview>` lists
+every setup a strategy supports. Batch cards name their batch rule and size.
+Cards are ordered alphabetically by example title.

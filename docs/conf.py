@@ -12,42 +12,49 @@
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
+import json
 import os
 import sys
+
 sys.path.append(os.path.abspath("./_ext"))
 sys.path.insert(0, os.path.abspath(".."))
 import skactiveml
+from sphinx_gallery.sorting import ExampleTitleSortKey
 
-from docs.generate import (
+from docs._scripts.generate import (
     generate_strategy_overview_rst,
     generate_api_reference_rst,
     generate_examples,
+    generate_visualizations_rst,
+    generate_documentation_readme,
     generate_tutorials,
     generate_switcher,
-    is_skactiveml_method,
+    get_skactiveml_methods,
 )
 
 # -- Project information -----------------------------------------------------
 
 project = "scikit-activeml"
 copyright = "2020-2026"
-author = "Marek Herde, " \
-         "Minh Tuan Pham, " \
-         "Daniel Kottke, " \
-         "Alexander Benz, " \
-         "Lukas Lührs, " \
-         "Pascal Mergard, " \
-         "Christoph Sandrock, " \
-         "Jiaying Cheng, "\
-         "Atal Roghman, " \
-         "Mehmet Müjde, " \
-         "Lukas Rauch, " \
-         "Bernhard Sick"
+author = (
+    "Marek Herde, "
+    "Minh Tuan Pham, "
+    "Daniel Kottke, "
+    "Alexander Benz, "
+    "Lukas Lührs, "
+    "Pascal Mergard, "
+    "Christoph Sandrock, "
+    "Jiaying Cheng, "
+    "Atal Roghman, "
+    "Mehmet Müjde, "
+    "Lukas Rauch, "
+    "Bernhard Sick"
+)
 
 # The short X.Y version
 version = skactiveml.__version__
-if '.' in version:
-    version = '.'.join(version.split('.')[:-1])
+if "." in version:
+    version = ".".join(version.split(".")[:-1])
 # The full version, including alpha/beta/rc tags
 release = skactiveml.__version__
 
@@ -76,6 +83,7 @@ extensions = [
     "nbsphinx",
     "numpydoc",
     "sphinx_copybutton",
+    "sphinx_design",
     "sphinx_sitemap",
     "copy_sphinx_gallery_notebooks",
 ]
@@ -84,11 +92,42 @@ nitpicky = True
 nitpick_ignore = [
     ("py:class", "skactiveml.pool._bald._GeneralBALD"),
     ("py:class", "skactiveml.pool._wrapper._TargetPreservingWrapper"),
-    ("py:class", "skactiveml.classifier.multiannotator._utils._SkorchMultiAnnotatorClassifier"),
+    (
+        "py:class",
+        "skactiveml.classifier.multiannotator._utils._SkorchMultiAnnotatorClassifier",
+    ),
 ]
 
 # nbsphinx_execute = 'always'
-nbsphinx_execute = 'never'
+nbsphinx_execute = "never"
+
+# Use CDN modules directly and give the bundled modules their real asset URL.
+_widget_bundle = (
+    "https://cdn.jsdelivr.net/npm/"
+    "@jupyter-widgets/html-manager@1.0.15/dist/embed-amd"
+)
+_widget_modules = (
+    "@jupyter-widgets/base",
+    "@jupyter-widgets/controls",
+    "@jupyter-widgets/base7",
+    "@jupyter-widgets/controls7",
+    "@jupyter-widgets/html-manager",
+    "@jupyter-widgets/html-manager/dist/libembed-amd",
+)
+nbsphinx_widgets_path = _widget_bundle + ".js"
+nbsphinx_widgets_options = {"data-jupyter-widgets-cdn-only": ""}
+nbsphinx_requirejs_options = {
+    "onload": "require.config("
+    + json.dumps({"paths": dict.fromkeys(_widget_modules, _widget_bundle)})
+    + ");"
+}
+
+# Saved widget descriptions use the MathJax 2 typesetting interface.
+mathjax_path = (
+    "https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.9/MathJax.js"
+    "?config=TeX-AMS-MML_HTMLorMML"
+)
+mathjax2_config = {}
 
 # Napoleon settings
 napoleon_numpy_docstring = True
@@ -104,7 +143,7 @@ templates_path = ["_templates"]
 # You can specify multiple suffix as a list of string:
 #
 # source_suffix = ['.rst', '.md']
-source_suffix = {'.rst': 'restructuredtext'}
+source_suffix = {".rst": "restructuredtext"}
 
 # The master toctree document.
 master_doc = "index"
@@ -126,13 +165,13 @@ exclude_patterns = [
     "**.ipynb_checkpoints",
     # ignore sphinx gallery example ipynb as they might interfere with
     # including the generated .rst files
-    'generated/sphinx_gallery_examples/**/*.ipynb',
-    'examples/*',
-    'generated/examples/*',
+    "generated/sphinx_gallery_examples/**/*.ipynb",
+    "examples/*",
+    "generated/examples/*",
     # Executing a tutorial downloads third-party sources next to it. They
     # are not documents of this project, so they are neither rendered nor
     # reported as missing from a toctree.
-    'generated/**/.cache/**',
+    "generated/**/.cache/**",
 ]
 
 # The name of the Pygments (syntax highlighting) style to use.
@@ -149,7 +188,13 @@ sphinx_gallery_conf = {
     "examples_dirs": os.path.normpath("generated/examples"),
     # the path where to save gallery generated output
     "gallery_dirs": os.path.normpath("generated/sphinx_gallery_examples"),
+    # Keep example URLs while arranging the landing page by demonstrated setup.
+    "copyfile_regex": r"index\.rst$",
+    "within_subsection_order": "ExampleTitleSortKey",
+    "minigallery_sort_order": ExampleTitleSortKey(""),
     "matplotlib_animations": True,
+    # Hide the comment that defers each animation below its legend.
+    "remove_config_comments": True,
     # directory where function/class granular galleries are stored
     "backreferences_dir": os.path.normpath(
         "generated/sphinx_gallery_backreferences"
@@ -160,7 +205,7 @@ sphinx_gallery_conf = {
         # The module you locally document uses None
         "skactiveml": None
     },
-    'parallel': num_cpus
+    "parallel": num_cpus,
 }
 os.makedirs(
     os.path.abspath(sphinx_gallery_conf["gallery_dirs"]), exist_ok=True
@@ -172,6 +217,7 @@ os.makedirs(
 # a list of builtin themes.
 #
 html_theme = "pydata_sphinx_theme"
+html_context = {"default_mode": "auto"}
 
 html_logo = "logos/scikit-activeml-logo.png"
 
@@ -197,6 +243,11 @@ html_theme_options = {
         "version_match": release,
     },
     "check_switcher": False,
+    # The logo's wordmark is dark gray. Dark mode shows a light variant.
+    "logo": {
+        "image_light": "logos/scikit-activeml-logo.png",
+        "image_dark": "logos/scikit-activeml-logo-dark.png",
+    },
     "navbar_start": ["navbar-logo", "version-switcher"],
     # Keep the header on one line at any viewport width. The remaining
     # links stay reachable through the "More" dropdown.
@@ -207,6 +258,17 @@ html_theme_options = {
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ["_static"]
+
+# Files copied to the output root as they are, such as redirects for removed
+# pages.
+html_extra_path = ["_extra"]
+
+html_css_files = [
+    "strategy_filters.css",
+    "notebooks.css",
+    "pages.css",
+    "visualizations.css",
+]
 
 html_js_files = [
     "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js",
@@ -222,11 +284,12 @@ html_js_files = [
 # 'searchbox.html']``.
 #
 html_sidebars = {
-    "tutorials": [],
-    "contributing": [],
-    "generated/strategy_overview": [],
-    "generated/sphinx_gallery_examples/index": [],
-    "licenses": [],
+    "tutorials": [],  # no primary sidebar for this page
+    "generated/strategy_overview": [],  # no primary sidebar for this page
+    "generated/sphinx_gallery_examples/index": [],  # no primary sidebar for this page
+    "licenses": [],  # no primary sidebar for this page
+    "concepts": [],  # no primary sidebar for this page
+    "generated/tutorials/*": [],  # no primary sidebar for these pages
 }
 
 
@@ -261,7 +324,7 @@ bibtex_bibfiles = ["refs.bib"]
 intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable/", None),
     "python": ("https://docs.python.org/3/", None),
-    'sklearn': ('https://scikit-learn.org/stable/', None),
+    "sklearn": ("https://scikit-learn.org/stable/", None),
     "scipy": ("https://docs.scipy.org/doc/scipy/", None),
     "matplotlib": ("https://matplotlib.org/stable/", None),
     "joblib": ("https://joblib.readthedocs.io/en/latest/", None),
@@ -276,7 +339,7 @@ todo_include_todos = True
 # -- Generate files for strategy overview and api reference ------------------
 
 autosummary_generate = True
-autosummary_context = {"is_skactiveml_method": is_skactiveml_method}
+autosummary_context = {"skactiveml_methods": get_skactiveml_methods()}
 
 autodoc_default_options = {
     "members": True,
@@ -290,16 +353,25 @@ autoclass_content = "class"
 
 
 # -- Options for copy_sphinx_gallery_notebooks extension ---------------------
-copy_gallery_notebooks_src_path = 'generated/sphinx_gallery_examples/'
-copy_gallery_notebooks_dst_path = 'generated/sphinx_gallery_notebooks/'
+copy_gallery_notebooks_src_path = "generated/sphinx_gallery_examples/"
+copy_gallery_notebooks_dst_path = "generated/sphinx_gallery_notebooks/"
 
 generate_api_reference_rst(gen_path=os.path.abspath("generated"))
+
+generate_documentation_readme("../README.rst", "generated/readme.rst")
+exclude_patterns.append("generated/readme.rst")
 
 json_data = generate_examples(
     gen_path="generated/examples/",
     json_path="examples/",
     example_notebook_directory=copy_gallery_notebooks_dst_path,
-    version=version
+    version=version,
+)
+
+generate_visualizations_rst(
+    gen_path=sphinx_gallery_conf["examples_dirs"],
+    json_data=json_data,
+    examples_path=sphinx_gallery_conf["examples_dirs"],
 )
 
 generate_strategy_overview_rst(
@@ -310,15 +382,38 @@ generate_tutorials(
     src_path=os.path.abspath("../tutorials/"),
     dst_path="generated/tutorials/",
     dst_path_colab="generated/tutorials_colab/",
-    version=version
+    version=version,
 )
 
-blacklisted_versions = ['0.0.0', '0.1.0', '0.1.1', '0.1.2']
+blacklisted_versions = ["0.0.0", "0.1.0", "0.1.1", "0.1.2"]
 generate_switcher(
     repo_path="..",
     switcher_location="_static/switcher.json",
-    blacklisted_versions=blacklisted_versions
+    blacklisted_versions=blacklisted_versions,
 )
 
-html_baseurl = f'https://scikit-activeml.github.io/{version}/'
+html_baseurl = f"https://scikit-activeml.github.io/{version}/"
 sitemap_url_scheme = "{link}"
+
+
+def capitalize_gallery_page_title(app, docname, source):
+    """Apply the heading style to Sphinx-Gallery's generated timing pages."""
+    if docname.rsplit("/", 1)[-1] == "sg_execution_times":
+        source[0] = source[0].replace(
+            "\nComputation times\n", "\nComputation Times\n", 1
+        )
+
+
+def expand_visualization_contents(
+    app, pagename, templatename, context, doctree
+):
+    """Keep all example setups reachable from the gallery's contents panel."""
+    if pagename == "generated/sphinx_gallery_examples/index":
+        context["theme_show_toc_level"] = 3
+    elif pagename == "generated/sphinx_gallery_examples/1-pool-classification/index":
+        context["theme_show_toc_level"] = 2
+
+
+def setup(app):
+    app.connect("source-read", capitalize_gallery_page_title)
+    app.connect("html-page-context", expand_visualization_contents)

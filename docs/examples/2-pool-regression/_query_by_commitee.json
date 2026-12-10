@@ -5,18 +5,28 @@
     "method" : "Query-by-Committee (QBC) with Empirical Variance",
     "category" : "Informativeness",
     "template" : "examples/template_pool_regression.py",
-    "tags" : ["pool",  "regression", "single-annotator"],
+    "tags" : ["pool", "regression", "single-annotator", "top-k-batch"],
+    "example_setup" : {
+      "task" : "regression",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "top-k-batch"
+    },
+    "batch_size" : "1",
     "title" : "Query-by-Committee (QBC) with Empirical Variance",
     "refs" : ["seung1992query","burbidge2007active"],
     "sequence" : ["title", "text_0", "plot", "refs"],
-    "text_0" : "**Idea:** QBC maintains a committee of models and selects unlabeled samples where the committee most disagrees, targeting epistemic uncertainty. In batch mode, it ranks points by a disagreement score and takes the top `batch_size` samples. Empirical variance (regression) means that the variance of the committee's real-valued predictions quantifies disagreement, and higher variance is preferred.",
+    "text_0" : "**Idea:** QBC selects samples where the committee's predictions disagree most. For regression, the returned utility is the standard deviation of these predictions. This gives the same ranking as empirical variance, with larger values preferred. In batch mode, it selects the `batch_size` samples with the highest utilities.",
     "import_misc" : [
       "from skactiveml.pool import QueryByCommittee",
-      "from skactiveml.regressor import SklearnRegressor"
+      "from skactiveml.regressor import SklearnNormalRegressor"
     ],
-    "import_reg" : "from sklearn.gaussian_process import GaussianProcessRegressor",
-    "init_reg" : "SklearnRegressor(GaussianProcessRegressor())",
-    "init_qs" : "QueryByCommittee(sample_predictions_method_name='sample_y', sample_predictions_dict={'n_samples': 100})",
+    "import_reg" : [
+      "from sklearn.gaussian_process import GaussianProcessRegressor",
+      "from sklearn.gaussian_process.kernels import RBF, WhiteKernel"
+    ],
+    "init_reg" : "SklearnNormalRegressor(GaussianProcessRegressor(kernel=RBF() + WhiteKernel(), normalize_y=True, random_state=random_state), random_state=random_state)",
+    "init_qs" : "QueryByCommittee(sample_predictions_method_name='sample_y', sample_predictions_dict={'n_samples': 1000, 'random_state': random_state}, random_state=random_state)",
     "query_params" : "X=X, y=y, ensemble=reg"
   }
 ]

@@ -1,0 +1,302 @@
+.strategy-table {
+    width: 100%;
+    min-width: 45rem;
+    table-layout: fixed;
+    /* The category badge has a neutral fill. */
+    --sd-color-secondary: var(--pst-color-surface);
+    --sd-color-secondary-text: var(--pst-color-text-base);
+}
+
+.strategy-table td {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.strategy-table tr > :nth-child(3),
+.strategy-table col:nth-child(3),
+.strategy-table tr[hidden],
+.bd-toc-nav li[hidden] {
+    display: none;
+}
+
+.strategy-table td:first-child p + p,
+.strategy-table td:nth-child(4) p + p {
+    margin-top: 0.5rem;
+    color: var(--pst-color-text-muted);
+    font-size: 0.875rem;
+}
+
+.strategy-table .sd-badge {
+    top: 0;
+    margin-bottom: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--pst-color-border);
+    border-radius: 1rem;
+    color: var(--pst-color-text-base);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.strategy-table .sd-bg-secondary {
+    font-weight: 700;
+}
+
+.strategy-filters {
+    margin: 1.5rem 0 2rem;
+    padding: 1.25rem 1.5rem 0;
+    border: 1px solid var(--pst-color-border);
+    border-radius: 0.625rem;
+    background: var(--pst-color-surface);
+}
+
+.strategy-filter-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.strategy-filters .strategy-filter-title {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.strategy-filter-button {
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: var(--pst-color-text-base);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.strategy-filter-button:hover {
+    border-color: var(--pst-color-primary);
+    background: var(--pst-color-primary-bg);
+}
+
+.strategy-filters .strategy-filter-hint {
+    margin: 0.125rem 0 1.375rem;
+    color: var(--pst-color-text-muted);
+    font-size: inherit;
+}
+
+.strategy-filter-group {
+    min-width: 0;
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+}
+
+.strategy-filter-group legend {
+    float: left;
+    width: 8rem;
+    margin: 0;
+    padding: 1.75rem 1rem 0 0;
+    color: var(--pst-color-text-muted);
+    font-size: inherit;
+    font-weight: 600;
+}
+
+.strategy-filter-options {
+    /* Override the theme's clearing of the element after a legend. */
+    clear: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: 8rem;
+}
+
+/* Each option is a tile with a pictogram. The tile shows the selection, and
+   the radio button stays available to the keyboard and assistive
+   technology. */
+.strategy-filter-option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    min-width: 7rem;
+    margin: 0;
+    padding: 0.375rem 0.5rem 0.4375rem;
+    border: 1px solid var(--pst-color-border);
+    border-radius: 0.5rem;
+    background: var(--pst-color-background);
+    color: var(--pst-color-text-base);
+    cursor: pointer;
+}
+
+.strategy-filter-option input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Without :has(), the tile cannot show the selection, so the radio button
+   stays visible. */
+@supports not selector(:has(*)) {
+    .strategy-filter-option input {
+        position: static;
+        width: auto;
+        height: auto;
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+.bd-content .strategy-filter-option img {
+    display: block;
+    width: 100px;
+    height: 53px;
+    margin: 0;
+    background: transparent;
+}
+
+.strategy-filter-option span {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.strategy-filter-option.strategy-filter-any {
+    min-width: 4rem;
+    justify-content: center;
+}
+
+.strategy-filter-option:hover {
+    border-color: var(--pst-color-primary);
+}
+
+.strategy-filter-option:has(input:checked) {
+    border-color: var(--pst-color-primary);
+    background: var(--pst-color-primary-bg);
+    box-shadow: inset 0 0 0 1px var(--pst-color-primary);
+}
+
+/* Dimmed labels keep the contrast of muted text. */
+.strategy-filter-empty img {
+    opacity: 0.4;
+}
+
+.strategy-filter-empty span {
+    color: var(--pst-color-text-muted);
+}
+
+.strategy-filter-button:focus-visible,
+.strategy-filter-option:has(input:focus-visible) {
+    outline: 3px solid var(--pst-color-primary);
+    outline-offset: 3px;
+}
+
+.strategy-filters .strategy-filter-status {
+    margin: 1.375rem 0 0;
+    padding: 0.875rem 0;
+    border-top: 1px solid var(--pst-color-border);
+    color: var(--pst-color-text-muted);
+    font-size: inherit;
+}
+
+/* The toggle and the summary of selected options are for narrow screens. */
+.strategy-filter-toggle,
+.strategy-filters .strategy-filter-summary {
+    display: none;
+}
+
+@media (max-width: 575.98px) {
+    .strategy-filters {
+        padding: 1rem 1rem 0;
+    }
+
+    .strategy-filter-toggle {
+        display: inline-block;
+        border-color: var(--pst-color-primary);
+    }
+
+    .strategy-filters .strategy-filter-summary {
+        display: block;
+        margin: 0.25rem 0 0;
+        color: var(--pst-color-text-base);
+        font-weight: 600;
+    }
+
+    .strategy-filters-collapsed .strategy-filter-body {
+        display: none;
+    }
+
+    .strategy-filters-collapsed .strategy-filter-status {
+        margin-top: 0.75rem;
+    }
+
+    .strategy-filters .strategy-filter-hint {
+        margin-top: 0.75rem;
+    }
+
+    .strategy-filter-group legend {
+        float: none;
+        width: auto;
+        margin-bottom: 0.5rem;
+        padding: 0;
+    }
+
+    .strategy-filter-options {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.375rem;
+        margin-left: 0;
+    }
+
+    .strategy-filter-option {
+        min-width: 0;
+        padding: 0.375rem 0.25rem;
+    }
+
+    .bd-content .strategy-filter-option img {
+        width: 100%;
+        height: auto;
+    }
+
+    .strategy-filter-option span {
+        font-size: 0.75rem;
+        white-space: normal;
+        text-align: center;
+    }
+}
+
+/* The table is a stacked table, see pages.css. */
+@media (max-width: 767.98px) {
+    .strategy-table {
+        min-width: 0;
+    }
+
+    .strategy-table td:first-child > p:first-child {
+        font-weight: 600;
+    }
+
+    .strategy-table td:nth-child(2) > p:first-child::before {
+        content: "API class: ";
+        font-weight: 600;
+    }
+
+    .strategy-table td:nth-child(5) > p:first-child::before {
+        content: "Reference: ";
+        font-weight: 600;
+    }
+}
+
+@media (forced-colors: active) {
+    .strategy-filter-option:has(input:checked) {
+        outline: 2px solid Highlight;
+    }
+}
