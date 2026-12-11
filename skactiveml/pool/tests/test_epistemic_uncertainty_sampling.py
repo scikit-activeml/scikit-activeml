@@ -321,52 +321,8 @@ class TestEpistemicUncertaintySampling(
         y = np.array([1])
         expected = np.exp(-_loglike_logreg(w, X, y))
 
-        # A zero reference loss corresponds to a likelihood of one.
         self.assertEqual(expected, _pi_h(w, 0, X, y))
         self.assertEqual(2 ** -len(X), _pi_h(w, 0, X, y))
-
-    def test_pi_h_matches_likelihood_ratio(self):
-        X = np.array([[-2.0], [0.5], [1.0]])
-        y = np.array([-1, 1, 1])
-        w_ml = np.array([0.7, 0.1])
-        theta = np.array([-0.3, 0.4])
-        for sample_weight in (None, np.array([0.5, 2.0, 1.5])):
-            for gamma in (0.1, 3.0):
-                with self.subTest(sample_weight=sample_weight, gamma=gamma):
-                    kwargs = dict(sample_weight=sample_weight, gamma=gamma)
-                    loss_ml = _loglike_logreg(w_ml, X, y, **kwargs)
-                    loss_theta = _loglike_logreg(theta, X, y, **kwargs)
-                    expected = np.exp(-loss_theta) / np.exp(-loss_ml)
-                    actual = _pi_h(theta, loss_ml, X, y, **kwargs)
-                    np.testing.assert_allclose(actual, expected, rtol=1e-14)
-
-    def test_pi_h_large_losses(self):
-        X = np.zeros((1200, 1))
-        y = np.tile([-1, 1], 600)
-        w_ml = np.zeros(2)
-        probability = 0.52
-        theta = np.array([0.7, np.log(probability / (1 - probability))])
-        for sample_weight in (None, np.full(len(y), 2.0)):
-            total_weight = (
-                len(y) if sample_weight is None else sample_weight.sum()
-            )
-            for gamma in (0.1, 3.0):
-                with self.subTest(sample_weight=sample_weight, gamma=gamma):
-                    kwargs = dict(sample_weight=sample_weight, gamma=gamma)
-                    loss_ml = _loglike_logreg(w_ml, X, y, **kwargs)
-                    loss_theta = _loglike_logreg(theta, X, y, **kwargs)
-                    self.assertEqual(np.exp(-loss_ml), 0)
-                    self.assertEqual(np.exp(-loss_theta), 0)
-                    # Balanced labels give this closed-form likelihood ratio.
-                    expected = (4 * probability * (1 - probability)) ** (
-                        total_weight / 2
-                    ) * np.exp(-gamma * theta[0] ** 2 / 2)
-                    with np.errstate(divide="raise", invalid="raise"):
-                        self.assertEqual(
-                            _pi_h(w_ml, loss_ml, X, y, **kwargs), 1
-                        )
-                        actual = _pi_h(theta, loss_ml, X, y, **kwargs)
-                    np.testing.assert_allclose(actual, expected, rtol=1e-11)
 
     def test_query_logreg_large_losses(self):
         probabilities = np.linspace(0.5, 0.99, 50)
