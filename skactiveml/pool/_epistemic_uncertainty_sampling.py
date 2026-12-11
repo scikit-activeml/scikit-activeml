@@ -5,6 +5,7 @@ Implementation of epistemic uncertainty sampling.
 # Author: Pascal Mergard <Pascal.Mergard@student.uni-kassel.de>
 #         Marek Herde <marek.herde@uni-kassel.de>
 import warnings
+from numbers import Real
 
 import numpy as np
 from scipy.interpolate import LinearNDInterpolator
@@ -467,8 +468,10 @@ def _epistemic_uncertainty_logreg(X_cand, X, y, clf, sample_weight=None):
     # Get the probability predictions.
     probas = clf.predict_proba(X_cand)
 
-    # Get the regularization parameter from the clf.
-    gamma = 1 / clf.C
+    # Get the regularization parameter from the clf. Since scikit-learn
+    # 1.10, `alpha = 1 / C` replaces the deprecated `C`.
+    C = getattr(clf, "C", None)
+    gamma = 1 / C if isinstance(C, Real) else clf.alpha
 
     # Get weights from the classifier.
     if clf.is_fitted_:
