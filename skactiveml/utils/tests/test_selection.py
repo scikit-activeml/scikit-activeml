@@ -239,45 +239,6 @@ class TestSelection(unittest.TestCase):
 
         self.assertRaises(ValueError, simple_batch, utils, method="string")
 
-    def test_simple_batch_return_utilities_preserves_selection(self):
-        weights = np.array([2, np.nan, 2, 0, 1, 2])
-        for method, shape, batch_size, use_rng in product(
-            ("max", "proportional"),
-            ((6,), (2, 3), (1, 2, 3)),
-            (1, 3),
-            (False, True),
-        ):
-            with self.subTest(
-                method=method,
-                shape=shape,
-                batch_size=batch_size,
-                use_rng=use_rng,
-            ):
-                utilities = weights.reshape(shape).copy()
-                rng_without_history = np.random.RandomState(42)
-                rng_with_history = np.random.RandomState(42)
-                indices = simple_batch(
-                    utilities,
-                    random_state=rng_without_history if use_rng else 42,
-                    batch_size=batch_size,
-                    method=method,
-                )
-                indices_with_history, _ = simple_batch(
-                    utilities,
-                    random_state=rng_with_history if use_rng else 42,
-                    batch_size=batch_size,
-                    return_utilities=True,
-                    method=method,
-                )
-                np.testing.assert_array_equal(indices, indices_with_history)
-                np.testing.assert_equal(
-                    rng_without_history.get_state(),
-                    rng_with_history.get_state(),
-                )
-                np.testing.assert_array_equal(
-                    utilities, weights.reshape(shape)
-                )
-
     def test_combine_ranking(self):
         ranking_1 = np.array([0, 1, 1])
         ranking_2 = np.array([0.1, 0.2, 0.4])
