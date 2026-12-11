@@ -181,29 +181,20 @@ class CoreSet(SingleAnnotatorPoolQueryStrategy):
             )
             X_with_cand = np.concatenate((X_cand, X[selected_samples]), axis=0)
             n_new_cand = X_cand.shape[0]
-            y_cand_shape = (
-                (n_new_cand, y.shape[1])
-                if target_type == "multi-label"
-                else (n_new_cand,)
-            )
-            y_cand = np.full(
-                shape=y_cand_shape,
-                fill_value=self.missing_label_,
-                dtype=y.dtype,
-            )
-            y_with_cand = np.concatenate((y_cand, y[selected_samples]), axis=0)
+            # A float marker avoids casting `missing_label` to `y.dtype`.
+            y_marker = np.full(len(X_with_cand), np.nan)
+            y_marker[n_new_cand:] = 0
             mapping = np.arange(n_new_cand)
             query_indices, utilities = k_greedy_center(
                 X=X_with_cand,
-                y=y_with_cand,
+                y=y_marker,
                 batch_size=batch_size,
                 random_state=self.random_state_,
-                missing_label=self.missing_label_,
+                missing_label=np.nan,
                 mapping=mapping,
                 n_new_cand=n_new_cand,
                 metric=self.metric,
                 metric_dict=self.metric_dict,
-                target_type=target_type,
             )
         if return_utilities:
             return query_indices, utilities
