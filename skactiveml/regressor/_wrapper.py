@@ -638,6 +638,15 @@ class SklearnNormalRegressor(ProbabilisticRegressor, SklearnRegressor):
                 ) from e
             raise
         scale = np.asarray(scale, dtype=float)
+        if scale.size == np.size(loc):
+            # The estimator may return the standard deviations as a column.
+            scale = scale.reshape(np.shape(loc))
+        elif scale.size != 1:
+            raise ValueError(
+                f"{type(self).__name__} supports single-output regression "
+                f"only, but the wrapped estimator returned standard "
+                f"deviations of shape {scale.shape}."
+            )
         if not np.all(np.isfinite(scale) & (scale >= 0)):
             raise ValueError(
                 "The standard deviations predicted by `estimator` must be "
