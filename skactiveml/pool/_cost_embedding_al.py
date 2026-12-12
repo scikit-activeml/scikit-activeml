@@ -280,6 +280,7 @@ def _alce(
         )
 
     # Check the given data
+    has_sample_weight = sample_weight is not None
     X, y, X_cand, sample_weight, sample_weight_cand = check_X_y(
         X,
         y,
@@ -344,9 +345,10 @@ def _alce(
     nn = NearestNeighbors(n_neighbors=1, **nn_params)
     nn.fit(embedding[n_classes:, :])
 
+    fit_kwargs = {"sample_weight": sample_weight} if has_sample_weight else {}
     pred_embed = np.zeros((len(X_cand), embed_dim))
     for i in range(embed_dim):
-        regressors[i].fit(X, class_embed[y, i], sample_weight)
+        regressors[i].fit(X, class_embed[y, i], **fit_kwargs)
         pred_embed[:, i] = regressors[i].predict(X_cand)
 
     dist, _ = nn.kneighbors(pred_embed)
