@@ -142,6 +142,11 @@ class IndexClassifierWrapper:
         check_consistent_length(self.X, self.y)
 
         if self.sample_weight is not None:
+            self.sample_weight = check_array(
+                self.sample_weight,
+                ensure_2d=False,
+                input_name="`sample_weight`",
+            )
             check_consistent_length(self.X, self.sample_weight)
 
         check_type(set_base_clf, "set_base_clf", bool)
