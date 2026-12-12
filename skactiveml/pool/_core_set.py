@@ -4,6 +4,7 @@ from ..base import SingleAnnotatorPoolQueryStrategy
 from ..utils import (
     MISSING_LABEL,
     check_indices,
+    check_scalar,
     labeled_indices,
     unlabeled_indices,
     rand_argmax,
@@ -305,8 +306,8 @@ def k_greedy_center(
             column_or_1d(mapping, warn=True), X, dim=0, unique=False
         )
 
-    if not isinstance(batch_size, int):
-        raise TypeError("`batch_size` must be an `integer`.")
+    check_scalar(batch_size, "batch_size", int, min_val=1)
+    batch_size = min(batch_size, len(mapping))
 
     # Initialize the utility matrix.
     if n_new_cand is None:
