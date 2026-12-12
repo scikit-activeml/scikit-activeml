@@ -534,7 +534,7 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
                 clf_cal = clone(clf).fit(X_train, y_train, sw_train)
         except Exception:
             return self._default_temperature(n_outputs)
-        _, logits_val, _ = self._predict_with_extras(
+        probas_val, logits_val, _ = self._predict_with_extras(
             clf_cal,
             X_val,
             is_multilabel=is_multilabel,
@@ -570,12 +570,21 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
                         best_ece_j = ece_j
             return best_tau
 
+        # The logits lack the columns of classes missing in the training
+        # split. Then, the predicted labels come from the probabilities.
+        scores = (
+            logits_val
+            if logits_val.shape[1] == len(clf_cal.classes_)
+            else probas_val
+        )
+        pred_labels = clf_cal.classes_[np.argmax(scores, axis=1)]
+        accuracies = pred_labels == y_val
         best_tau = float(temperatures[0])
         best_ece = np.inf
         for tau in temperatures:
-            probas = softmax(logits_val / tau, axis=1)
+            confidences = softmax(logits_val / tau, axis=1).max(axis=1)
             ece = self._expected_calibration_error(
-                probas=probas, y_true=y_val, classes=clf_cal.classes_
+                confidences=confidences, accuracies=accuracies
             )
             if ece < best_ece:
                 best_tau = float(tau)
@@ -725,13 +734,10 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
         emb = out[2] if len(out) >= 3 else None
         return probas, logits, emb
 
-    def _expected_calibration_error(self, probas, y_true, classes):
+    def _expected_calibration_error(self, confidences, accuracies):
         """
         Computes expected calibration error for determining the temperature.
         """
-        confidences = np.max(probas, axis=1)
-        pred_labels = classes[np.argmax(probas, axis=1)]
-        accuracies = pred_labels == y_true
         bins = np.linspace(0.0, 1.0, self.n_ece_bins + 1)
         ece = 0.0
         for left, right in zip(bins[:-1], bins[1:]):
