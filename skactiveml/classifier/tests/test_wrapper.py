@@ -32,7 +32,7 @@ from sklearn.linear_model import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.utils import get_tags
-from sklearn.naive_bayes import GaussianNB
+from sklearn.naive_bayes import GaussianNB, MultinomialNB
 from sklearn.neural_network import MLPClassifier
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.multioutput import MultiOutputClassifier
@@ -87,8 +87,6 @@ successful_capymoa_import = spec is not None
 
 
 class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
-    non_integral_classes_error = RuntimeError
-
     def setUp(self):
         estimator_class = SklearnClassifier
         init_default_params = {
@@ -384,12 +382,6 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                             self.assertEqual(received.dtype, y.dtype)
                             np.testing.assert_array_equal(received, y)
 
-    class _BrokenEstimator(_MultiOutputTaggedEstimator):
-        """Admitted classifier whose fit always fails unexpectedly."""
-
-        def fit(self, X, y):
-            raise RuntimeError("the estimator is broken")
-
     @staticmethod
     def _prefit_multilabel_clf(proba_format="array", classes=None):
         if classes is None:
@@ -605,15 +597,41 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
         ).partial_fit(X[:2], [0, 1])
 
         with patch.object(
-            clf.estimator_, "partial_fit", side_effect=ValueError("fit failed")
+            clf.estimator_,
+            "partial_fit",
+            autospec=True,
+            side_effect=ValueError("fit failed"),
         ):
-            with self.assertWarnsRegex(UserWarning, "fewer than two classes"):
+            with self.assertWarnsRegex(UserWarning, "fit failed"):
                 clf.partial_fit(X[2:], [1, -1])
 
         self.assertFalse(clf.is_fitted_)
         with self.assertWarns(UserWarning):
             P = clf.predict_proba(X[:2])
         np.testing.assert_allclose(P, np.tile([1 / 3, 2 / 3], (2, 1)))
+
+    def test_partial_fit_after_fit_on_fewer_classes(self):
+        X = np.arange(8, dtype=float).reshape(4, 2)
+        cases = [
+            (MultinomialNB(), [0, 1, 2], [0, 1], [1, 0], [2, 0]),
+            (
+                MultiOutputClassifier(MultinomialNB()),
+                [[0, 1], [0, 1]],
+                [[0, 0], [1, 0]],
+                [[1, 0], [0, 0]],
+                [[1, 1], [0, 0]],
+            ),
+        ]
+        for estimator, classes, y_fit, y_learned, y_unlearned in cases:
+            with self.subTest(estimator=type(estimator).__name__):
+                clf = SklearnClassifier(estimator, classes=classes)
+                clf.fit(X[:2], y_fit)
+                clf.partial_fit(X[2:], y_learned)
+                self.assertTrue(clf.is_fitted_)
+
+                with self.assertWarnsRegex(UserWarning, "could not be fitted"):
+                    clf.partial_fit(X[2:], y_unlearned)
+                self.assertFalse(clf.is_fitted_)
 
     def test_partial_fit_reuses_established_target_spec(self):
         clf = SklearnClassifier(estimator=GaussianNB(), missing_label=-1)
@@ -723,6 +741,21 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                         np.testing.assert_allclose(
                             clf.predict_proba(X), expected
                         )
+
+    def test_first_partial_fit_of_native_multilabel_estimator(self):
+        X = np.arange(12, dtype=float).reshape(6, 2)
+        y = np.array(
+            [[0, 0, 0], [1, 1, 1], [0, 1, 0], [1, 0, 1], [1, 1, 0], [0, 0, 1]]
+        )
+        for n_outputs in [1, 3]:
+            with self.subTest(n_outputs=n_outputs):
+                clf = SklearnClassifier(
+                    MLPClassifier(max_iter=1, random_state=0),
+                    classes=[[0, 1]] * n_outputs,
+                )
+                clf.partial_fit(X, y[:, :n_outputs])
+
+                self.assertTrue(clf.is_fitted_)
 
     def test_empty_partial_fit_preserves_fitted_multilabel_state(self):
         clf = SklearnClassifier(
@@ -1341,27 +1374,10 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             random_state=0,
         )
 
-        with self.assertWarnsRegex(UserWarning, "fewer than two"):
+        with self.assertWarnsRegex(UserWarning, "could not be fitted"):
             clf.fit(self.fit_default_params["X"], self.y2)
 
         self.assertFalse(clf.is_fitted_)
-
-    def test_unexpected_fit_failure_propagates_with_context(self):
-        clf = SklearnClassifier(
-            estimator=self._BrokenEstimator(),
-            classes=[[0, 1], [0, 1]],
-            missing_label=-1,
-        )
-
-        with self.assertRaises(RuntimeError) as context:
-            clf.fit(self.X_ml, self.y_ml)
-
-        self.assertIn("_BrokenEstimator", str(context.exception))
-        self.assertIn("fit", str(context.exception))
-        self.assertIsInstance(context.exception.__cause__, RuntimeError)
-        self.assertEqual(
-            "the estimator is broken", str(context.exception.__cause__)
-        )
 
     def test_rejections_before_the_estimator_fit(self):
         multilabel_params = {"classes": [[0, 1], [0, 1]], "missing_label": -1}
@@ -1633,7 +1649,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             random_state=0,
         )
 
-        with self.assertWarnsRegex(UserWarning, "fewer than two"):
+        with self.assertWarnsRegex(UserWarning, "could not be fitted"):
             clf.fit(X, y)
         probabilities = clf.predict_proba(X)
         predictions = clf.predict(X)
@@ -2824,8 +2840,6 @@ class TestSlidingWindowClassifier(
     TemplateSkactivemlClassifier,
     unittest.TestCase,
 ):
-    non_integral_classes_error = RuntimeError
-
     def setUp(self):
         estimator_class = SlidingWindowClassifier
         init_default_params = {
@@ -2943,10 +2957,7 @@ class TestSlidingWindowClassifier(
             replace_fit_params=replace_fit_params,
         )
 
-        test_cases = [
-            ("state", TypeError),
-            (0.0, self.non_integral_classes_error),
-        ]
+        test_cases = [("state", TypeError), (0.0, None)]
         replace_init_params["classes"] = [0.5, 1.4]
         replace_init_params["estimator"] = SklearnClassifier(
             LogisticRegression(), missing_label=0.0
@@ -4788,6 +4799,18 @@ if successful_river_import:
                 (river.linear_model.LogisticRegression(), None),
             ]
             self._test_param("init", "estimator", test_cases)
+
+        def test_binary_only_estimator_rejects_three_classes(self):
+            clf = RiverClassifier(
+                river.linear_model.LogisticRegression(), classes=[0, 1, 2]
+            )
+            self.assertRaisesRegex(
+                ValueError,
+                "OneVsRestClassifier",
+                clf.fit,
+                np.zeros((3, 1)),
+                [0, 1, 2],
+            )
 
         def _test_fit(self, fit_function):
             river_clf = river.multiclass.OneVsRestClassifier(

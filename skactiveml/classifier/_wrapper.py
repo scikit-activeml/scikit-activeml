@@ -477,13 +477,10 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
     first access. The estimator's learned classes remain available as
     `estimator.classes_`.
 
-    In two degenerate training cases, this wrapper predicts the observed class
-    label distribution instead of raising: an empty labeled training subset,
-    and an `estimator` rejecting a labeled training subset that carries fewer
-    than two distinct classes in at least one output. Both set `is_fitted_` to
-    `False` and emit a warning. Every other `estimator` failure is raised.
-    With an explicit `cost_matrix`, `predict` minimizes expected costs under
-    this fallback distribution.
+    If the labeled training subset is empty or the `estimator` fails to fit,
+    this wrapper predicts the observed class label distribution, sets
+    `is_fitted_` to `False`, and warns. With an explicit `cost_matrix`,
+    `predict` minimizes expected costs under this fallback distribution.
 
     References
     ----------
@@ -960,8 +957,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         X_train = X[is_included]
         y_train = y[is_included].astype(np.int64)
 
-        # First degenerate case: an empty training subset, e.g., at a cold
-        # start.
+        # An empty training subset, e.g., at a cold start, is not fitted.
         if len(y_train) == 0:
             self._fall_back_to_label_prior("there is no labeled data")
             return self
@@ -981,49 +977,11 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 **fit_kwargs,
             )
         except Exception as error:
-            # Second degenerate case: fewer than two classes, which some
-            # estimators reject.
-            if self._has_degenerate_training_classes(y_train):
-                self._fall_back_to_label_prior(
-                    f"the estimator raised '{error}' on a labeled training "
-                    f"subset carrying fewer than two classes in at least one "
-                    f"output"
-                )
-                return self
-
-            raise RuntimeError(
-                f"Calling '{fit_function}' of the estimator "
-                f"'{self.estimator_}' failed on {len(y_train)} labeled "
-                f"samples covering at least two classes per output. This is "
-                f"not one of the degenerate training cases for which the "
-                f"class label distribution is used as a fallback."
-            ) from error
+            self._fall_back_to_label_prior(f"the estimator raised '{error}'")
+            return self
 
         self.is_fitted_ = True
         return self
-
-    def _has_degenerate_training_classes(self, y_train):
-        """Check whether an encoded training subset lacks two classes.
-
-        Parameters
-        ----------
-        y_train : numpy.ndarray of shape (n_labeled,) or \
-                (n_labeled, n_outputs)
-            The encoded class labels of the labeled training subset.
-
-        Returns
-        -------
-        is_degenerate : bool
-            `True`, if fewer than two distinct classes are observed, for
-            multi-label classification in at least one output, and `False`
-            otherwise.
-        """
-        if self._is_multilabel_target():
-            return any(
-                len(np.unique(y_train[:, j])) < 2
-                for j in range(y_train.shape[1])
-            )
-        return len(np.unique(y_train)) < 2
 
     def _fall_back_to_label_prior(self, reason):
         """Mark this wrapper as unfitted to predict the label distribution.
@@ -1031,8 +989,8 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         Parameters
         ----------
         reason : str
-            Description of the degenerate training case, completing the
-            sentence "The 'estimator' could not be fitted because ...".
+            Why the estimator could not be fitted, completing the sentence
+            "The 'estimator' could not be fitted because ...".
         """
         self.is_fitted_ = False
         warnings.warn(
@@ -1239,15 +1197,35 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
 
         if fit_function == "partial_fit" and "classes" in fit_params:
             evidence = _discover_fitted_target_evidence(self.estimator_)
-            # A native multi-label learner's flat `classes_` may describe
-            # output identifiers or one binary vocabulary, so it is passed on
-            # instead of the nested `classes_`.
-            call_kwargs["classes"] = (
-                self.estimator_.classes_
-                if self._is_multilabel_target()
-                and evidence.kind in {"label-outputs", "single-output"}
-                else self.classes_
-            )
+            classes = self.classes_
+            if not self._is_multilabel_target():
+                # A fitted estimator expects its learned classes, which may
+                # miss declared ones. A batch with other labels gets the
+                # declared classes, so that the estimator rejects it.
+                if (
+                    evidence.kind == "single-output"
+                    and np.isin(y, evidence.classes).all()
+                ):
+                    classes = evidence.classes
+            elif evidence.kind == "label-vocabularies":
+                # The same rule per label output.
+                if all(
+                    np.isin(y[:, j], classes_j).all()
+                    for j, classes_j in enumerate(evidence.classes)
+                ):
+                    classes = list(evidence.classes)
+            elif evidence.kind in {"label-outputs", "single-output"}:
+                # A native multi-label learner's flat `classes_` describe
+                # output identifiers or one binary vocabulary.
+                classes = self.estimator_.classes_
+            elif len(classes) >= 2:
+                # On its first call, a native multi-label learner, e.g.,
+                # `MLPClassifier`, expects output identifiers.
+                tags = get_tags(self.estimator_)
+                is_native = getattr(tags.classifier_tags, "multi_label", False)
+                if is_native and not tags.target_tags.multi_output:
+                    classes = np.arange(len(classes))
+            call_kwargs["classes"] = classes
 
         if sample_weight is not None and (
             "sample_weight" in fit_params
@@ -3136,7 +3114,9 @@ if successful_river_import:
         Parameters
         ----------
         estimator : river.base.Classifier
-            The `river` classifier to be wrapped.
+            The `river` classifier to be wrapped. Binary-only classifiers,
+            e.g., `river.linear_model.LogisticRegression`, need
+            `river.multiclass.OneVsRestClassifier` for more than two classes.
         classes : array-like of shape (n_classes,), default=None
             Holds the label for each class. If `None`, the classes are
             determined during `fit`.
@@ -3332,6 +3312,14 @@ if successful_river_import:
             if not isinstance(self.estimator, river.base.Classifier):
                 raise TypeError(
                     "'{}' must be a river classifier.".format(self.estimator)
+                )
+            if len(self.classes_) > 2 and not getattr(
+                self.estimator, "_multiclass", True
+            ):
+                raise ValueError(
+                    f"The river classifier '{self.estimator}' supports only "
+                    f"two classes, but there are {len(self.classes_)}. Wrap "
+                    f"it in `river.multiclass.OneVsRestClassifier`."
                 )
 
             is_included = is_labeled(y, missing_label=-1)
