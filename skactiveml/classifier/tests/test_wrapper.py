@@ -32,7 +32,7 @@ from sklearn.linear_model import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.utils import get_tags
-from sklearn.naive_bayes import GaussianNB
+from sklearn.naive_bayes import GaussianNB, MultinomialNB
 from sklearn.neural_network import MLPClassifier
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.multioutput import MultiOutputClassifier
@@ -609,6 +609,29 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
         with self.assertWarns(UserWarning):
             P = clf.predict_proba(X[:2])
         np.testing.assert_allclose(P, np.tile([1 / 3, 2 / 3], (2, 1)))
+
+    def test_partial_fit_after_fit_on_fewer_classes(self):
+        X = np.arange(8, dtype=float).reshape(4, 2)
+        cases = [
+            (MultinomialNB(), [0, 1, 2], [0, 1], [1, 0], [2, 0]),
+            (
+                MultiOutputClassifier(MultinomialNB()),
+                [[0, 1], [0, 1]],
+                [[0, 0], [1, 0]],
+                [[1, 0], [0, 0]],
+                [[1, 1], [0, 0]],
+            ),
+        ]
+        for estimator, classes, y_fit, y_learned, y_unlearned in cases:
+            with self.subTest(estimator=type(estimator).__name__):
+                clf = SklearnClassifier(estimator, classes=classes)
+                clf.fit(X[:2], y_fit)
+                clf.partial_fit(X[2:], y_learned)
+                self.assertTrue(clf.is_fitted_)
+
+                with self.assertWarnsRegex(UserWarning, "could not be fitted"):
+                    clf.partial_fit(X[2:], y_unlearned)
+                self.assertFalse(clf.is_fitted_)
 
     def test_partial_fit_reuses_established_target_spec(self):
         clf = SklearnClassifier(estimator=GaussianNB(), missing_label=-1)

@@ -1197,15 +1197,28 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
 
         if fit_function == "partial_fit" and "classes" in fit_params:
             evidence = _discover_fitted_target_evidence(self.estimator_)
-            # A native multi-label learner's flat `classes_` may describe
-            # output identifiers or one binary vocabulary, so it is passed on
-            # instead of the nested `classes_`.
-            call_kwargs["classes"] = (
-                self.estimator_.classes_
-                if self._is_multilabel_target()
-                and evidence.kind in {"label-outputs", "single-output"}
-                else self.classes_
-            )
+            classes = self.classes_
+            if not self._is_multilabel_target():
+                # A fitted estimator expects its learned classes, which may
+                # miss declared ones. A batch with other labels gets the
+                # declared classes, so that the estimator rejects it.
+                if (
+                    evidence.kind == "single-output"
+                    and np.isin(y, evidence.classes).all()
+                ):
+                    classes = evidence.classes
+            elif evidence.kind == "label-vocabularies":
+                # The same rule per label output.
+                if all(
+                    np.isin(y[:, j], classes_j).all()
+                    for j, classes_j in enumerate(evidence.classes)
+                ):
+                    classes = list(evidence.classes)
+            elif evidence.kind in {"label-outputs", "single-output"}:
+                # A native multi-label learner's flat `classes_` describe
+                # output identifiers or one binary vocabulary.
+                classes = self.estimator_.classes_
+            call_kwargs["classes"] = classes
 
         if sample_weight is not None and (
             "sample_weight" in fit_params
