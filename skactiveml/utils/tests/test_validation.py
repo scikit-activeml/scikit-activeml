@@ -683,6 +683,20 @@ class TestValidation(unittest.TestCase):
 
         self.assertRaises(TypeError, _check_callable, "illegal", "name")
 
+        for func, n_positional_parameters in [
+            (lambda x, **kwargs: x, 1),
+            (lambda x, y=None: x, 2),
+            (lambda *args: args, 3),
+        ]:
+            _check_callable(func, "name", n_positional_parameters)
+        self.assertRaisesRegex(
+            ValueError,
+            "keyword-only",
+            _check_callable,
+            lambda x, *, y: x,
+            "name",
+        )
+
     def test_check_indices_single_dimension(self):
         A = np.array([[4, 5], [6, 1], [3, 4]])
         ind = np.array([0, 2])

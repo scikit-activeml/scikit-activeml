@@ -445,6 +445,22 @@ class TestUHerding(
             np.nansum(np.abs(utilities[0] - utilities_max[0])), 0.0
         )
 
+    def test_query_with_unobserved_class(self):
+        rng = np.random.RandomState(0)
+        X = rng.normal(size=(40, 2))
+        y = np.full(40, MISSING_LABEL)
+        y[:12] = (X[:12, 0] > 0) * 2.0
+        results = []
+        for classes in [[0, 1, 2], [0, 2]]:
+            clf = SklearnClassifier(LogisticRegression(), classes=classes)
+            results.append(
+                UHerding(random_state=0).query(
+                    X, y, clf=clf, return_utilities=True
+                )
+            )
+        np.testing.assert_array_equal(results[0][0], results[1][0])
+        np.testing.assert_allclose(results[0][1], results[1][1])
+
     def test_query_multilabel(self):
         query_params = deepcopy(self.query_default_params_clf_multilabel)
         qs = UHerding(predict_proba_dict=None, random_state=0)

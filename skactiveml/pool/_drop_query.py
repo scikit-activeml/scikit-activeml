@@ -215,7 +215,8 @@ class DropQuery(SingleAnnotatorPoolQueryStrategy):
             # `predict` draws from `random_state_` to break ties. Copy only the
             # generator, so that the caller's classifier is not advanced.
             clf = copy(clf)
-            clf.random_state_ = deepcopy(clf.random_state_)
+            if hasattr(clf, "random_state_"):
+                clf.random_state_ = deepcopy(clf.random_state_)
         is_multilabel = target_spec.target_type == "multi-label"
 
         # Check `__init__` and `query` parameters.

@@ -275,6 +275,14 @@ class TestKGreedyCenter(unittest.TestCase):
             TypeError, k_greedy_center, X=self.X, y=self.y, batch_size="string"
         )
 
+    def test_batch_size_larger_than_candidates(self):
+        X = np.arange(4).reshape(-1, 1)
+        indices, utilities = k_greedy_center(
+            X, [0, MISSING_LABEL, 1, 1], batch_size=3
+        )
+        np.testing.assert_array_equal(indices, [1])
+        self.assertEqual(utilities.shape, (1, 4))
+
     def test_param_random_state(self):
         self.assertRaises(
             ValueError,

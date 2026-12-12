@@ -4,6 +4,7 @@ from ..base import SingleAnnotatorPoolQueryStrategy
 from ..utils import (
     MISSING_LABEL,
     check_indices,
+    check_scalar,
     labeled_indices,
     unlabeled_indices,
     rand_argmax,
@@ -181,29 +182,20 @@ class CoreSet(SingleAnnotatorPoolQueryStrategy):
             )
             X_with_cand = np.concatenate((X_cand, X[selected_samples]), axis=0)
             n_new_cand = X_cand.shape[0]
-            y_cand_shape = (
-                (n_new_cand, y.shape[1])
-                if target_type == "multi-label"
-                else (n_new_cand,)
-            )
-            y_cand = np.full(
-                shape=y_cand_shape,
-                fill_value=self.missing_label_,
-                dtype=y.dtype,
-            )
-            y_with_cand = np.concatenate((y_cand, y[selected_samples]), axis=0)
+            # A float marker avoids casting `missing_label` to `y.dtype`.
+            y_marker = np.full(len(X_with_cand), np.nan)
+            y_marker[n_new_cand:] = 0
             mapping = np.arange(n_new_cand)
             query_indices, utilities = k_greedy_center(
                 X=X_with_cand,
-                y=y_with_cand,
+                y=y_marker,
                 batch_size=batch_size,
                 random_state=self.random_state_,
-                missing_label=self.missing_label_,
+                missing_label=np.nan,
                 mapping=mapping,
                 n_new_cand=n_new_cand,
                 metric=self.metric,
                 metric_dict=self.metric_dict,
-                target_type=target_type,
             )
         if return_utilities:
             return query_indices, utilities
@@ -314,8 +306,8 @@ def k_greedy_center(
             column_or_1d(mapping, warn=True), X, dim=0, unique=False
         )
 
-    if not isinstance(batch_size, int):
-        raise TypeError("`batch_size` must be an `integer`.")
+    check_scalar(batch_size, "batch_size", int, min_val=1)
+    batch_size = min(batch_size, len(mapping))
 
     # Initialize the utility matrix.
     if n_new_cand is None:

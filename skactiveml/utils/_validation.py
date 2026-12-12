@@ -1046,16 +1046,16 @@ def _check_callable(func, name, n_positional_parameters=None):
     name : str
         Name used in error messages.
     n_positional_parameters : int, default=None
-        Expected number of positional parameters without defaults. If `None`,
-        one positional parameter is expected.
+        Number of positional arguments that `func` is called with. If `None`,
+        one positional argument is expected.
 
     Raises
     ------
     TypeError
         If `func` is not callable.
     ValueError
-        If `func` does not expose the expected number of positional
-        parameters.
+        If `func` cannot be called with `n_positional_parameters` positional
+        arguments.
     """
     if n_positional_parameters is None:
         n_positional_parameters = 1
@@ -1065,22 +1065,31 @@ def _check_callable(func, name, n_positional_parameters=None):
             f"`{name}` must be callable. " f"`{name}` is of type {type(func)}"
         )
 
-    # count the number of arguments that have no default value
-    n_actual_positional_parameters = len(
-        list(
-            filter(
-                lambda x: x.default == Parameter.empty,
-                signature(func).parameters.values(),
-            )
-        )
+    positional_kinds = (
+        Parameter.POSITIONAL_ONLY,
+        Parameter.POSITIONAL_OR_KEYWORD,
     )
+    n_required, n_max, required_keyword_only = 0, 0, []
+    for p in signature(func).parameters.values():
+        if p.kind in positional_kinds:
+            n_max += 1
+            if p.default is Parameter.empty:
+                n_required += 1
+        elif p.kind == Parameter.VAR_POSITIONAL:
+            n_max = np.inf
+        elif p.kind == Parameter.KEYWORD_ONLY and p.default is Parameter.empty:
+            required_keyword_only.append(p.name)
 
-    if n_actual_positional_parameters != n_positional_parameters:
+    if required_keyword_only:
         raise ValueError(
-            f"The number of positional parameters of the callable has to "
-            f"equal {n_positional_parameters}. "
-            f"The number of positional parameters is "
-            f"{n_actual_positional_parameters}."
+            f"`{name}` must not have keyword-only parameters without "
+            f"defaults, but has {required_keyword_only}."
+        )
+    if not n_required <= n_positional_parameters <= n_max:
+        raise ValueError(
+            f"`{name}` must accept {n_positional_parameters} positional "
+            f"argument(s), but requires {n_required} and accepts at most "
+            f"{n_max}."
         )
 
 

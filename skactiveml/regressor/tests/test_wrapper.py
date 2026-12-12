@@ -919,6 +919,33 @@ class TestSklearnNormalRegressor(
                 ):
                     reg.predict(self.X_cand)
 
+    def test_predict_with_column_standard_deviations(self):
+        class ColumnStdGPR(GaussianProcessRegressor):
+            def __init__(self, n_columns=1):
+                super().__init__()
+                self.n_columns = n_columns
+
+            def predict(self, X, return_std=False, return_cov=False):
+                mean, std = super().predict(X, return_std=True)
+                if return_std:
+                    return mean, np.tile(std[:, None], self.n_columns)
+                return mean
+
+        n_samples = len(self.X_cand)
+        reg = SklearnNormalRegressor(ColumnStdGPR()).fit(self.X, self.y)
+        mean, std, entropy = reg.predict(
+            self.X_cand, return_std=True, return_entropy=True
+        )
+        for values in [mean, std, entropy]:
+            self.assertEqual(values.shape, (n_samples,))
+        y_samples = reg.sample_y(self.X_cand, n_samples=2)
+        self.assertEqual(y_samples.shape, (n_samples, 2))
+
+        reg = SklearnNormalRegressor(ColumnStdGPR(n_columns=2))
+        reg.fit(self.X, self.y)
+        with self.assertRaisesRegex(ValueError, "single-output regression"):
+            reg.predict(self.X_cand)
+
     def test_fit(self):
         class DummyRegressor(SkactivemlRegressor):
             def predict(self, X, return_std=None, return_entropy=None):
