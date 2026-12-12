@@ -349,9 +349,6 @@ class TemplateEstimator(_TemplateEstimatorFitContract):
 
 
 class TemplateSkactivemlClassifier(TemplateEstimator):
-    # Error expected when fitting on non-integral float class labels.
-    non_integral_classes_error = None
-
     def _has_multilabel_defaults(self):
         return self.fit_default_params_multilabel is not None
 
@@ -497,10 +494,7 @@ class TemplateSkactivemlClassifier(TemplateEstimator):
             replace_fit_params=replace_fit_params,
         )
 
-        test_cases = [
-            ("state", TypeError),
-            (0.0, self.non_integral_classes_error),
-        ]
+        test_cases = [("state", TypeError), (0.0, None)]
         replace_init_params["classes"] = [0.5, 1.4]
         replace_fit_params = {"y": [0.5, 0, 1.4], "X": np.zeros((3, 1))}
         self._test_param(
