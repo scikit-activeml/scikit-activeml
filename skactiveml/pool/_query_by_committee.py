@@ -5,6 +5,7 @@ Query-by-committee strategies.
 # Author: Pascal Mergard <Pascal.Mergard@student.uni-kassel.de>
 #         Marek Herde <marek.herde@uni-kassel.de>
 import copy
+from inspect import signature
 
 import numpy as np
 from sklearn import clone
@@ -90,6 +91,9 @@ class QueryByCommittee(SingleAnnotatorPoolQueryStrategy):
           `sample_proba` of `skactiveml.base.ClassFrequencyEstimator` or
           `sample_y` of
           `sklearn.gaussian_process.GaussianProcessRegressor`.
+        - If the method accepts `random_state` and this parameter does not
+          set it, a seed drawn from `random_state` is passed, unless
+          `random_state` is `None`.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or np.random.RandomState or None, default=None
@@ -257,6 +261,7 @@ class QueryByCommittee(SingleAnnotatorPoolQueryStrategy):
         )
 
         X_cand, mapping = self._transform_candidates(candidates, X, y)
+        sample_dict = _seed_sample_dict(sample_func, sample_dict, self)
         check_type(
             self.method,
             "method",
@@ -600,3 +605,21 @@ def _check_ensemble(
             return ensemble, est_arr, cls, None, None
 
     raise TypeError(error_msg)
+
+
+def _seed_sample_dict(sample_func, sample_dict, strategy):
+    """Add a seed from the strategy's random state to `sample_dict`.
+
+    The seed is added only if `sample_func` accepts `random_state`,
+    `sample_dict` sets none, and `strategy.random_state` is not `None`.
+    Otherwise, `sample_dict` is returned unchanged.
+    """
+    if (
+        sample_func is None
+        or strategy.random_state is None
+        or "random_state" in sample_dict
+        or "random_state" not in signature(sample_func).parameters
+    ):
+        return sample_dict
+    seed = strategy.random_state_.randint(2**31 - 1)
+    return {**sample_dict, "random_state": seed}

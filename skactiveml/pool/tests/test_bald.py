@@ -363,6 +363,19 @@ class TestGeneralBALD(
             },
         )
 
+    def test_query_seeds_sampled_committee(self):
+        X = self.query_default_params_clf["X"]
+        y = self.query_default_params_clf["y"]
+        clf = ParzenWindowClassifier(classes=self.classes, class_prior=1.0)
+        utilities = []
+        for _ in range(2):
+            qs = BatchBALD(
+                sample_predictions_method_name="sample_proba",
+                random_state=0,
+            )
+            utilities.append(qs.query(X, y, clf, return_utilities=True)[1])
+        np.testing.assert_array_equal(utilities[0], utilities[1])
+
     def test_query_param_ensemble(self, test_cases=None):
         for ensemble in ([], ()):
             query_params = dict(

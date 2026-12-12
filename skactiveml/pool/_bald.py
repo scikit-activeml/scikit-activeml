@@ -35,7 +35,11 @@ import numpy as np
 from sklearn.utils import check_array
 
 from ..base import SkactivemlClassifier
-from ..pool._query_by_committee import _check_ensemble, QueryByCommittee
+from ..pool._query_by_committee import (
+    _check_ensemble,
+    _seed_sample_dict,
+    QueryByCommittee,
+)
 from ..utils import (
     MISSING_LABEL,
     rand_argmax,
@@ -90,6 +94,9 @@ class _GeneralBALD(QueryByCommittee):
         - Otherwise, it may be used to define the number of sampled
           members, e.g., by defining `n_samples` as parameter to the method
           `sample_proba` of `skactiveml.base.ClassFrequencyEstimator`.
+        - If the method accepts `random_state` and this parameter does not
+          set it, a seed drawn from `random_state` is passed, unless
+          `random_state` is `None`.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or None or np.random.RandomState, default=None
@@ -242,6 +249,7 @@ class _GeneralBALD(QueryByCommittee):
             self.greedy_selection, "greedy_selection", target_type=bool
         )
         X_cand, mapping = self._transform_candidates(candidates, X, y)
+        sample_dict = _seed_sample_dict(sample_func, sample_dict, self)
 
         if sample_func is None:
             probas = self._aggregate_predict_probas(X_cand, est_arr)
@@ -340,6 +348,9 @@ class BatchBALD(_GeneralBALD):
         - Otherwise, it may be used to define the number of sampled
           members, e.g., by defining `n_samples` as parameter to the method
           `sample_proba` of `skactiveml.base.ClassFrequencyEstimator`.
+        - If the method accepts `random_state` and this parameter does not
+          set it, a seed drawn from `random_state` is passed, unless
+          `random_state` is `None`.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or None or np.random.RandomState, default=None
@@ -410,6 +421,9 @@ class GreedyBALD(_GeneralBALD):
         - Otherwise, it may be used to define the number of sampled
           members, e.g., by defining `n_samples` as parameter to the method
           `sample_proba` of `skactiveml.base.ClassFrequencyEstimator`.
+        - If the method accepts `random_state` and this parameter does not
+          set it, a seed drawn from `random_state` is passed, unless
+          `random_state` is `None`.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or None or np.random.RandomState, default=None
