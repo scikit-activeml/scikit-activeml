@@ -742,6 +742,21 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                             clf.predict_proba(X), expected
                         )
 
+    def test_first_partial_fit_of_native_multilabel_estimator(self):
+        X = np.arange(12, dtype=float).reshape(6, 2)
+        y = np.array(
+            [[0, 0, 0], [1, 1, 1], [0, 1, 0], [1, 0, 1], [1, 1, 0], [0, 0, 1]]
+        )
+        for n_outputs in [1, 3]:
+            with self.subTest(n_outputs=n_outputs):
+                clf = SklearnClassifier(
+                    MLPClassifier(max_iter=1, random_state=0),
+                    classes=[[0, 1]] * n_outputs,
+                )
+                clf.partial_fit(X, y[:, :n_outputs])
+
+                self.assertTrue(clf.is_fitted_)
+
     def test_empty_partial_fit_preserves_fitted_multilabel_state(self):
         clf = SklearnClassifier(
             estimator=MultiOutputClassifier(

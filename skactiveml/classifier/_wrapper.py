@@ -1218,6 +1218,13 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 # A native multi-label learner's flat `classes_` describe
                 # output identifiers or one binary vocabulary.
                 classes = self.estimator_.classes_
+            elif len(classes) >= 2:
+                # On its first call, a native multi-label learner, e.g.,
+                # `MLPClassifier`, expects output identifiers.
+                tags = get_tags(self.estimator_)
+                is_native = getattr(tags.classifier_tags, "multi_label", False)
+                if is_native and not tags.target_tags.multi_output:
+                    classes = np.arange(len(classes))
             call_kwargs["classes"] = classes
 
         if sample_weight is not None and (
