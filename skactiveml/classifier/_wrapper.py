@@ -3114,7 +3114,9 @@ if successful_river_import:
         Parameters
         ----------
         estimator : river.base.Classifier
-            The `river` classifier to be wrapped.
+            The `river` classifier to be wrapped. Binary-only classifiers,
+            e.g., `river.linear_model.LogisticRegression`, need
+            `river.multiclass.OneVsRestClassifier` for more than two classes.
         classes : array-like of shape (n_classes,), default=None
             Holds the label for each class. If `None`, the classes are
             determined during `fit`.
@@ -3310,6 +3312,14 @@ if successful_river_import:
             if not isinstance(self.estimator, river.base.Classifier):
                 raise TypeError(
                     "'{}' must be a river classifier.".format(self.estimator)
+                )
+            if len(self.classes_) > 2 and not getattr(
+                self.estimator, "_multiclass", True
+            ):
+                raise ValueError(
+                    f"The river classifier '{self.estimator}' supports only "
+                    f"two classes, but there are {len(self.classes_)}. Wrap "
+                    f"it in `river.multiclass.OneVsRestClassifier`."
                 )
 
             is_included = is_labeled(y, missing_label=-1)

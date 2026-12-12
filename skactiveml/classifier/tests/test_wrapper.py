@@ -4800,6 +4800,18 @@ if successful_river_import:
             ]
             self._test_param("init", "estimator", test_cases)
 
+        def test_binary_only_estimator_rejects_three_classes(self):
+            clf = RiverClassifier(
+                river.linear_model.LogisticRegression(), classes=[0, 1, 2]
+            )
+            self.assertRaisesRegex(
+                ValueError,
+                "OneVsRestClassifier",
+                clf.fit,
+                np.zeros((3, 1)),
+                [0, 1, 2],
+            )
+
         def _test_fit(self, fit_function):
             river_clf = river.multiclass.OneVsRestClassifier(
                 river.linear_model.LogisticRegression(),
