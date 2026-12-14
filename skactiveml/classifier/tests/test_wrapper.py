@@ -4460,6 +4460,16 @@ assert np.isfinite(estimator.predict_proba(X)).all()
                 clf.cost_matrix_, 1 - np.eye(len(clf.classes_))
             )
 
+        def test_costs_follow_declared_class_order_before_fit(self):
+            init_params = deepcopy(self.init_default_params)
+            init_params.update(classes=[1, 0], cost_matrix=[[0, 1], [9, 0]])
+            clf = SkorchClassifier(**init_params)
+
+            with self.assertWarns(FutureWarning):
+                clf.predict_proba(self.X)
+
+            np.testing.assert_array_equal(clf.cost_matrix_, [[0, 9], [1, 0]])
+
         def test_multilabel_public_fallback_preserves_predictions(self):
             init_params = deepcopy(self.init_default_params)
             init_params.update(self.init_default_params_multilabel)
