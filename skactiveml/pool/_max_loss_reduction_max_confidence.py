@@ -55,6 +55,7 @@ class MaxLossReductionMaxConfidence(SingleAnnotatorPoolQueryStrategy):
         discriminator,
         clf,
         fit_clf=True,
+        sample_weight=None,
         candidates=None,
         batch_size=1,
         return_utilities=False,
@@ -86,8 +87,14 @@ class MaxLossReductionMaxConfidence(SingleAnnotatorPoolQueryStrategy):
         clf : skactiveml.base.SkactivemlClassifier
             Classifier implementing the methods `fit` and `predict_proba`.
         fit_clf : bool, default=True
-            Defines whether the classifier `clf` should be fitted on `X`
-            and `y`.
+            Defines whether the classifier `clf` should be fitted on `X`, `y`,
+            and `sample_weight`.
+        sample_weight : array-like of shape (n_samples,) or \
+                (n_samples, n_outputs), default=None
+            Weights of training samples in `X`, used to fit `clf`. One weight
+            per sample is supported. Per-target weights are forwarded to
+            `clf.fit` without additional validation and require estimator
+            support.
         candidates : None or array-like of shape (n_candidates), dtype=int or \
                 array-like of shape (n_candidates, n_features), default=None
             - If `candidates` is `None`, the unlabeled samples from `(X, y)`
@@ -142,7 +149,7 @@ class MaxLossReductionMaxConfidence(SingleAnnotatorPoolQueryStrategy):
             X,
             y,
             fit_estimator=fit_clf,
-            sample_weight=None,
+            sample_weight=sample_weight,
             estimator_name="clf",
             fit_name="fit_clf",
             estimator_types=(SkactivemlClassifier,),
