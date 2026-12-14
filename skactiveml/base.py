@@ -1473,14 +1473,7 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
         if target_spec.target_type == "multi-label":
             self.cost_matrix_ = None
         else:
-            self.cost_matrix_ = (
-                1 - np.eye(len(self.classes_))
-                if self.cost_matrix is None
-                else self.cost_matrix
-            )
-            self.cost_matrix_ = check_cost_matrix(
-                self.cost_matrix_, len(self.classes_)
-            )
+            self._set_cost_matrix()
 
     def _set_cost_matrix(self):
         """Set `cost_matrix_` in the order of the sorted `classes_`."""
