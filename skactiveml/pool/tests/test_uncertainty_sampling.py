@@ -793,25 +793,25 @@ class TestUncertaintyScores(unittest.TestCase):
             ValueError,
             uncertainty_scores,
             probas=np.array([[1.1, 0.2], [0.4, 0.6]]),
-            is_multilabel=True,
+            target_type="multi-label",
         )
         self.assertRaises(
             ValueError,
             uncertainty_scores,
             probas=np.array([[-0.1, 0.2], [0.4, 0.6]]),
-            is_multilabel=True,
+            target_type="multi-label",
         )
         self.assertRaises(
             ValueError,
             uncertainty_scores,
             probas=[np.ones((2, 3)), np.ones((2, 2))],
-            is_multilabel=True,
+            target_type="multi-label",
         )
         self.assertRaises(
             ValueError,
             uncertainty_scores,
             probas=[np.ones((2, 2)), np.ones((3, 2))],
-            is_multilabel=True,
+            target_type="multi-label",
         )
 
     def test_multilabel_per_output_distributions_are_valid(self):
@@ -829,7 +829,7 @@ class TestUncertaintyScores(unittest.TestCase):
                 ):
                     uncertainty_scores(
                         [invalid_output, valid_output],
-                        is_multilabel=True,
+                        target_type="multi-label",
                     )
 
     def test_init_param_method(self):
@@ -844,7 +844,12 @@ class TestUncertaintyScores(unittest.TestCase):
             uncertainty_scores,
             self.multilabel_probas,
             method="String",
-            is_multilabel=True,
+            target_type="multi-label",
+        )
+
+    def test_param_target_type(self):
+        self.assertRaises(
+            ValueError, uncertainty_scores, self.probas, target_type="auto"
         )
 
     def test_param_cost_matrix(self):
@@ -874,7 +879,7 @@ class TestUncertaintyScores(unittest.TestCase):
                         self.multilabel_probas,
                         cost_matrix=np.ones((3, 3)),
                         method=method,
-                        is_multilabel=True,
+                        target_type="multi-label",
                     )
 
     def test_uncertainty_scores(self):
@@ -896,7 +901,7 @@ class TestUncertaintyScores(unittest.TestCase):
         scores = uncertainty_scores(
             self.multilabel_probas,
             method="least_confident",
-            is_multilabel=True,
+            target_type="multi-label",
         )
         np.testing.assert_allclose(val_scores, scores)
 
@@ -904,14 +909,14 @@ class TestUncertaintyScores(unittest.TestCase):
         scores = uncertainty_scores(
             self.multilabel_probas,
             method="least_confident",
-            is_multilabel=True,
+            target_type="multi-label",
             multilabel_aggregation_fn=np.max,
         )
         np.testing.assert_allclose(val_scores, scores)
 
         val_scores = np.array([0.4477710424, 0.6154752525])
         scores = uncertainty_scores(
-            self.multilabel_probas, method="entropy", is_multilabel=True
+            self.multilabel_probas, method="entropy", target_type="multi-label"
         )
         np.testing.assert_allclose(val_scores, scores)
 
@@ -919,7 +924,7 @@ class TestUncertaintyScores(unittest.TestCase):
         scores = uncertainty_scores(
             self.multilabel_probas,
             method="entropy",
-            is_multilabel=True,
+            target_type="multi-label",
             multilabel_aggregation_fn=np.max,
         )
         np.testing.assert_allclose(val_scores, scores)
@@ -928,7 +933,7 @@ class TestUncertaintyScores(unittest.TestCase):
         scores = uncertainty_scores(
             self.multilabel_probas,
             method="margin_sampling",
-            is_multilabel=True,
+            target_type="multi-label",
         )
         np.testing.assert_allclose(val_scores, scores)
 
@@ -936,7 +941,7 @@ class TestUncertaintyScores(unittest.TestCase):
         scores = uncertainty_scores(
             self.multilabel_probas,
             method="margin_sampling",
-            is_multilabel=True,
+            target_type="multi-label",
             multilabel_aggregation_fn=np.max,
         )
         np.testing.assert_allclose(val_scores, scores)
@@ -962,7 +967,7 @@ class TestUncertaintyScores(unittest.TestCase):
             ),
         ]
         scores = uncertainty_scores(
-            multilabel_list, method="entropy", is_multilabel=True
+            multilabel_list, method="entropy", target_type="multi-label"
         )
         np.testing.assert_allclose(
             np.array([0.4477710424, 0.6154752525]), scores
@@ -993,7 +998,7 @@ class TestUncertaintyScores(unittest.TestCase):
     def test_multilabel_entropy_is_zero_at_probability_endpoints(self):
         certain_probas = np.array([[0.0, 1.0], [1.0, 0.0]])
         scores = uncertainty_scores(
-            certain_probas, method="entropy", is_multilabel=True
+            certain_probas, method="entropy", target_type="multi-label"
         )
         np.testing.assert_array_equal(scores, np.zeros(2))
         self.assertFalse(np.signbit(scores).any())

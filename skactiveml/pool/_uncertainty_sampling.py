@@ -296,7 +296,7 @@ class UncertaintySampling(SingleAnnotatorPoolQueryStrategy):
                     probas=probas,
                     method=self.method,
                     cost_matrix=self.cost_matrix,
-                    is_multilabel=target_spec.target_type == "multi-label",
+                    target_type=target_spec.target_type,
                     multilabel_aggregation_fn=self.multilabel_aggregation_fn,
                 )
             elif self.method == "expected_average_precision":
@@ -328,7 +328,7 @@ def uncertainty_scores(
     probas,
     cost_matrix=None,
     method="least_confident",
-    is_multilabel=False,
+    target_type="single-output",
     multilabel_aggregation_fn=np.mean,
 ):
     """Computes uncertainty scores. Three methods are available: least
@@ -360,24 +360,24 @@ def uncertainty_scores(
     ----------
     probas : array-like of shape (n_samples, n_classes)
         Class membership probabilities for each sample. If
-        `is_multilabel=True`, positive-class probabilities of shape
+        `target_type="multi-label"`, positive-class probabilities of shape
         `(n_samples, n_outputs)` or a list of binary probability matrices with
         shape `(n_samples, 2)` per label output are expected instead.
     cost_matrix : array-like pf shape (n_classes, n_classes)
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
         class `j` for a sample with the actual class `i`. Only supported for
         'least_confident' or 'margin_sampling' and single-output targets.
-        Cost matrices are not supported if `is_multilabel=True`.
+        Cost matrices are not supported if `target_type="multi-label"`.
     method : 'least_confident' or 'margin_sampling' or 'entropy', \
             default='least_confident'
         The method to calculate the uncertainty. For multilabel data, only
         `'least_confident'`, `'margin_sampling'`, and `'entropy'` are
         supported.
-    is_multilabel : bool, default=False
-        Flag whether `probas` are multi-label positive-class probabilities.
+    target_type : "single-output" or "multi-label", default="single-output"
+        Resolved target type of the probabilities `probas`.
     multilabel_aggregation_fn : callable, default=np.mean
         Callable reducing the per-label uncertainty scores of one sample to
-        one uncertainty score. It is only used if `is_multilabel=True`. It is
+        one uncertainty score. Only used for multi-label classification. It is
         called with the per-label scores of shape `(n_samples, n_outputs)` and
         the label axis passed as the `axis` keyword argument, and must return
         one score per sample within the range of that sample's per-label
@@ -396,6 +396,12 @@ def uncertainty_scores(
        Cost-Sensitive Classification Using Probabilistic Models. In Conf.
        Technol. Appl. Artif. Intell., pages 13–18, 2013.
     """
+    if target_type not in ["single-output", "multi-label"]:
+        raise ValueError(
+            "`target_type` must be either 'single-output' or 'multi-label'."
+        )
+    is_multilabel = target_type == "multi-label"
+
     # Check probabilities.
     if is_multilabel:
         probas = _canonicalize_multilabel_probas(probas)
