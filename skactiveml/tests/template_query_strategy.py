@@ -1873,6 +1873,30 @@ class TemplateSingleAnnotatorStreamQueryStrategy(TemplateQueryStrategy):
             "No class label is observed",
         )
 
+    def test_query_ignores_single_label_without_fit_clf(self):
+        query_params = self._stream_clf_query_params()
+        if query_params is None:
+            return
+        init_params = deepcopy(self.init_default_params)
+        init_params["random_state"] = 0
+        query_params.update(fit_clf=False, return_utilities=True)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", "A single label", FutureWarning)
+            self.qs_class(**deepcopy(init_params)).query(**query_params)
+            query_params.update(X=None, y=None)
+            expected = self.qs_class(**deepcopy(init_params)).query(
+                **query_params
+            )
+        query_params["y"] = 0
+        qs = self.qs_class(**deepcopy(init_params))
+        with self.assertWarnsRegex(FutureWarning, "single label as `y`"):
+            actual = qs.query(**query_params)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", "A single label", FutureWarning)
+            qs.query(**query_params)
+        np.testing.assert_array_equal(actual[0], expected[0])
+        np.testing.assert_allclose(actual[1], expected[1])
+
     def test_query_param_clf(self, test_cases=None):
         self.query_default_params_clf["fit_clf"] = True
         self._model_comparison(test_cases=test_cases, model_type="clf")
