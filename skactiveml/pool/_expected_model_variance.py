@@ -1,12 +1,17 @@
 import numpy as np
-from sklearn.utils.validation import check_array, _check_n_features
+from sklearn.utils.validation import check_array
 
 from skactiveml.base import (
     ProbabilisticRegressor,
     SingleAnnotatorPoolQueryStrategy,
 )
 from skactiveml.pool._target import _fit_and_resolve_estimator_target_spec
-from skactiveml.utils import check_type, simple_batch, MISSING_LABEL
+from skactiveml.utils import (
+    check_n_features,
+    check_type,
+    simple_batch,
+    MISSING_LABEL,
+)
 from skactiveml.pool.utils import _update_reg, conditional_expect
 
 
@@ -148,7 +153,7 @@ class ExpectedModelVarianceReduction(SingleAnnotatorPoolQueryStrategy):
             X_eval = X
         else:
             X_eval = check_array(X_eval)
-            _check_n_features(self, X_eval, reset=False)
+            check_n_features(self, X_eval, reset=False)
         integration_dict = (
             {"method": "assume_linear"}
             if self.integration_dict is None
