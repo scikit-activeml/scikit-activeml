@@ -51,7 +51,8 @@ class MixtureModelClassifier(ClassFrequencyEstimator):
     cost_matrix : array-like, shape (n_classes, n_classes)
         Cost matrix with `cost_matrix[i,j]` indicating cost of predicting class
         `classes[j]`  for a sample of class `classes[i]`. Can be only set, if
-        `classes` is not `None`.
+        `classes` is not `None`. From 1.2, `cost_matrix` follows the sorted
+        `classes_` instead of the declared order of `classes`.
     class_prior : float or array-like of shape (n_classes,) or \
             (n_outputs, 2), default=0
         Prior observations of the class frequency estimates. If `class_prior`

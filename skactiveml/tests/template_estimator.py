@@ -549,7 +549,7 @@ class TemplateSkactivemlClassifier(TemplateEstimator):
     def test_init_param_cost_matrix(self):
         test_cases = []
         replace_init_params = {
-            "classes": ["tokyo", "paris"],
+            "classes": ["paris", "tokyo"],
             "missing_label": "nan",
         }
         replace_fit_params = {

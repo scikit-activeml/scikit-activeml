@@ -807,10 +807,16 @@ class SkactivemlClassifierTest(unittest.TestCase):
             cost_matrix=[[0, 2], [3, 0]],
             missing_label=-1,
         )
-        clf.fit(X, y)
+        with self.assertWarnsRegex(FutureWarning, "`cost_matrix` follows"):
+            clf.fit(X, y)
         np.testing.assert_array_equal(
             clf.cost_matrix_, np.array([[0, 3], [2, 0]])
         )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            clf.set_params(cost_matrix=None).fit(X, y)
+            clf.set_params(classes=[0, 1], cost_matrix=[[0, 3], [2, 0]])
+            clf.fit(X, y)
 
     def test_public_predict_preserves_extra_probability_outputs(self):
         clf = DummySkactivemlClassifier(
