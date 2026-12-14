@@ -875,6 +875,11 @@ class TestValidation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_n_features(est, X, reset=False)
 
+        with self.subTest("reset False with one-dimensional X"):
+            est = DummyEstimator(n_features_in_=3)
+            with self.assertRaises(ValueError):
+                check_n_features(est, [1, 2, 3], reset=False)
+
     def test_check_forward_outputs(self):
         self.assertRaises(TypeError, _check_forward_outputs, [])
         self.assertRaises(ValueError, _check_forward_outputs, {})

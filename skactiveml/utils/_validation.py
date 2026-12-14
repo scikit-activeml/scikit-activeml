@@ -10,7 +10,6 @@ from sklearn.utils.validation import (
     assert_all_finite,
     check_consistent_length,
     check_random_state as check_random_state_sklearn,
-    _check_n_features as sklearn_check_n_features,
 )
 
 from ._label import (
@@ -1227,9 +1226,13 @@ def check_n_features(obj, X, reset):
     """
     if reset:
         obj.n_features_in_ = X.shape[1] if len(X) > 0 else None
-    elif not reset:
-        if obj.n_features_in_ is not None:
-            sklearn_check_n_features(obj, X, reset=reset)
+    elif obj.n_features_in_ is not None:
+        shape = np.shape(X)
+        if len(shape) < 2 or shape[1] != obj.n_features_in_:
+            raise ValueError(
+                f"`X` has the shape {shape}, but {type(obj).__name__} is "
+                f"expecting {obj.n_features_in_} features."
+            )
 
 
 def _check_forward_outputs(forward_outputs):
