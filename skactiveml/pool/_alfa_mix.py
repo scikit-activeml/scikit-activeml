@@ -15,6 +15,7 @@ from ..utils import (
     is_labeled,
     rand_argmax,
 )
+from ..utils._validation import _check_callable
 from ._clustering import _set_random_state_if_supported
 from ._target import _fit_and_resolve_estimator_target_spec
 
@@ -22,59 +23,83 @@ from ._target import _fit_and_resolve_estimator_target_spec
 class AlfaMix(SingleAnnotatorPoolQueryStrategy):
     """Active Learning by Feature Mixing (ALFA-Mix)
 
-    This class implements ALFA-Mix [1]_, which selects unlabeled samples
-    whose predicted class changes when their representation is interpolated
-    with the representation of labeled samples. For each class, the anchor
-    `z_star` is the mean representation of the labeled samples of this class.
-    An unlabeled sample with the representation `z_u` and the predicted
-    class `y_star` is mixed with each anchor as
-    `z_alpha = alpha * z_star + (1 - alpha) * z_u`, where `*` is the
-    element-wise product. The interpolation `alpha` is the closed-form
-    first-order solution of [1]_ that maximizes the change of the
-    cross-entropy loss `l(z) = -log p(y_star | z)` under the norm constraint
-    `||alpha|| <= epsilon / sqrt(n_features)`:
+    This class implements the closed-form solution of ALFA-Mix [1]_, which
+    selects unlabeled samples whose predicted class changes when their
+    representation is interpolated with the representations of labeled
+    samples. For each class, the anchor `z_star` is the mean representation
+    of the labeled samples of this class. An unlabeled sample with the
+    representation `z_u` and the predicted class `y_star` is mixed with each
+    anchor as `z_alpha = alpha * z_star + (1 - alpha) * z_u`, where `*` is
+    the element-wise product. The interpolation `alpha` maximizes the
+    first-order change of the cross-entropy loss `l(z) = -log p(y_star | z)`
+    under the constraint
+
+        `||alpha * (z_star - z_u)||
+        <= epsilon / sqrt(n_features) * ||z_star - z_u||`,
+
+    which gives
 
         `alpha = epsilon / sqrt(n_features) * ||z_star - z_u||
         * grad / ||grad|| / (z_star - z_u)`,
 
     where `grad` is the gradient of `l` at `z_u` and the division by
-    `z_star - z_u` is element-wise. This is the closed-form variant of the
-    original implementation, whose default instead learns `alpha` for each
-    sample by gradient descent. The sample becomes a candidate if the
+    `z_star - z_u` is element-wise. The sample becomes a candidate if the
     predicted class of `z_alpha` differs from `y_star` for at least one
-    anchor. As in the original implementation, the bound `epsilon` grows in
-    steps of `eps`, i.e., `epsilon = eps, 2 * eps, ...`, until more than
-    `batch_size` samples are candidates or `epsilon` reaches `max_eps`, and
-    the candidates of all tried bounds are kept. The candidates are clustered
+    anchor. The bound `epsilon` grows in steps of `eps`, i.e.,
+    `epsilon = eps, 2 * eps, ...`, until more than `batch_size` samples are
+    candidates or `epsilon` reaches `max_eps`. The candidates are clustered
     into `batch_size` clusters based on their L2-normalized representations,
-    and the candidate closest to each cluster center is selected.
+    and the candidate closest to each cluster center is selected. If there
+    are fewer candidates than `batch_size`, the remaining samples are
+    selected at random.
 
     The mixing happens in the input space of `clf`, i.e., `X` contains the
     representations on which `clf` predicts, such as the features of a
-    pretrained backbone with `clf` as the classification head. Since
-    scikit-activeml classifiers provide no gradients, `grad` is estimated by
-    central finite differences of `clf.predict_proba`, which costs
-    `2 * n_features` predictions of the candidates. As in the original
-    implementation, the following details deviate from or go beyond [1]_:
-    a class without labeled samples uses the mean of all labeled samples as
-    its anchor, `1e-8` is added to `z_star - z_u` before the division, the
-    representations are L2-normalized before clustering, and if there are
-    fewer candidates than `batch_size`, the remaining samples are selected
-    uniformly at random from the other unlabeled samples. Without labeled
-    samples, there are no anchors, and the whole batch is random.
+    pretrained backbone with `clf` as the classification head. The method
+    `predict_proba` of `clf` should be differentiable with respect to `X`,
+    otherwise few or no samples are candidates and the rest of the batch is
+    selected at random.
 
     Parameters
     ----------
-    eps : float, default=0.2
-        Step of the bound `epsilon` on the norm of the interpolation, which is
-        `epsilon / sqrt(n_features)`. The default is the value of the original
-        implementation of the closed-form solution.
-    max_eps : float, default=1.0
-        Largest bound `epsilon`, which must be at least `eps`. The bound grows
-        to the first multiple of `eps` that is at least `max_eps`, unless more
-        than `batch_size` samples are candidates before. The default is the
-        value of the original implementation. With `max_eps=eps`, only the
-        bound `eps` is used.
+    eps : float > 0, default=0.2
+        Step of the bound `epsilon` in the constraint
+        `||alpha * (z_star - z_u)||
+        <= epsilon / sqrt(n_features) * ||z_star - z_u||`.
+        The default is the value of [1]_.
+    max_eps : float >= eps, default=1.0
+        Largest bound `epsilon`. The bound grows to the first multiple of
+        `eps` that is at least `max_eps`, unless more than `batch_size`
+        samples are candidates before. With `max_eps=eps`, only the bound
+        `eps` is used. The default is the value of the original
+        implementation.
+    clf_grad_func : callable, default=None
+        Function `clf_grad_func(clf, X, y_pred)` that returns the gradients
+        of the cross-entropy loss `-log p(y_pred | x)` with respect to the
+        samples `X` as an array of shape `(n_samples, n_features)`. Here,
+        `y_pred` holds the column indices of the predicted classes in
+        `clf.predict_proba(X)`. If `clf_grad_func=None`, the gradients are
+        estimated by central finite differences, which cost `2 * n_features`
+        calls of `clf.predict_proba`. For a `SkorchClassifier` whose module
+        returns `(logits, embeddings)`, the gradients can be computed by::
+
+            import torch
+            import torch.nn.functional as F
+
+            def clf_grad_func(clf, X, y_pred):
+                module = clf.neural_net_.module_.eval()
+                device = clf.neural_net_.device
+                X = torch.tensor(
+                    X, dtype=torch.float32, device=device, requires_grad=True
+                )
+                logits = module(X)[0]
+                y_pred = torch.as_tensor(y_pred, device=device)
+                loss = F.cross_entropy(logits, y_pred, reduction="sum")
+                return torch.autograd.grad(loss, X)[0].cpu().numpy()
+
+        For a module that returns only the logits, drop the `[0]`. This
+        function passes all samples through the module at once, so large
+        pools may need to be split into chunks.
     cluster_algo : ClusterMixin.__class__, default=KMeans
         The cluster algorithm to be used. It must implement a `fit_transform`
         method, which takes samples `X` as inputs and returns their distances
@@ -101,6 +126,7 @@ class AlfaMix(SingleAnnotatorPoolQueryStrategy):
         self,
         eps=0.2,
         max_eps=1.0,
+        clf_grad_func=None,
         cluster_algo=KMeans,
         cluster_algo_dict=None,
         n_cluster_param_name="n_clusters",
@@ -109,6 +135,7 @@ class AlfaMix(SingleAnnotatorPoolQueryStrategy):
     ):
         self.eps = eps
         self.max_eps = max_eps
+        self.clf_grad_func = clf_grad_func
         self.cluster_algo = cluster_algo
         self.cluster_algo_dict = cluster_algo_dict
         self.n_cluster_param_name = n_cluster_param_name
@@ -223,6 +250,13 @@ class AlfaMix(SingleAnnotatorPoolQueryStrategy):
             self.eps, "eps", (int, float), min_val=0, min_inclusive=False
         )
         check_scalar(self.max_eps, "max_eps", (int, float), min_val=self.eps)
+        if self.clf_grad_func is None:
+            grad_func = _loss_gradients
+        else:
+            _check_callable(
+                self.clf_grad_func, "clf_grad_func", n_positional_parameters=3
+            )
+            grad_func = self.clf_grad_func
         check_type(
             self.cluster_algo_dict, "cluster_algo_dict", (dict, type(None))
         )
@@ -252,7 +286,7 @@ class AlfaMix(SingleAnnotatorPoolQueryStrategy):
         n_bounds = int(np.ceil(np.round(self.max_eps / self.eps, 9)))
         bounds = self.eps * np.arange(1, n_bounds + 1)
         first_bound = _first_changing_bound(
-            clf, X_cand, anchors, bounds, batch_size
+            clf, X_cand, anchors, bounds, batch_size, grad_func
         )
         mix_cand = np.flatnonzero(first_bound >= 0)
 
@@ -291,18 +325,23 @@ class AlfaMix(SingleAnnotatorPoolQueryStrategy):
             return query_indices
 
 
-def _first_changing_bound(clf, X_cand, anchors, bounds, batch_size):
+def _first_changing_bound(clf, X_cand, anchors, bounds, batch_size, grad_func):
     """Returns for each candidate the index of the first bound in `bounds` for
     which the predicted class of a mixture with an anchor changes, or `-1`.
     The bounds are tried in order until more than `batch_size` candidates
-    have changed. The gradients are computed in the precision of `X_cand`,
-    the mixtures in double precision."""
+    have changed. The gradients are computed by `grad_func` in the precision
+    of `X_cand`, the mixtures in double precision."""
     first_bound = np.full(len(X_cand), -1)
     if len(anchors) == 0:
         return first_bound
     probas = _predict_proba(clf, X_cand)
     y_star = probas.argmax(axis=1)
-    grads = _loss_gradients(clf, X_cand, y_star)
+    grads = np.asarray(grad_func(clf, X_cand, y_star), dtype=np.float64)
+    if grads.shape != X_cand.shape:
+        raise ValueError(
+            f"`clf_grad_func` must return an array of shape {X_cand.shape}, "
+            f"but returned an array of shape {grads.shape}."
+        )
     X_cand = np.asarray(X_cand, dtype=np.float64)
     grad_norms = np.linalg.norm(grads, axis=1)
     has_grad = grad_norms > 0

@@ -19,12 +19,19 @@ from skactiveml.tests.template_query_strategy import (
 from skactiveml.tests.utils import ParzenWindowClassifierTuple
 
 
+def _logistic_regression_grads(clf, X, y_pred):
+    probas = clf.predict_proba(X)
+    W = clf.estimator_.coef_
+    if len(W) == 1:
+        W = np.vstack([np.zeros_like(W), W])
+    observed = clf.estimator_.classes_
+    one_hot = y_pred[:, None] == observed[None, :]
+    return (probas[:, observed] - one_hot) @ W
+
+
 def _reference_mix_candidates(
     X, y, clf, candidates, batch_size=np.inf, eps=0.2, max_eps=1.0
 ):
-    """ALFA-Mix candidates as in the loop of the original implementation,
-    which grows the bound until more than `batch_size` samples are
-    candidates."""
     is_cand = np.zeros(len(candidates), dtype=bool)
     bound = 0.0
     while bound < max_eps:
@@ -36,19 +43,9 @@ def _reference_mix_candidates(
 
 
 def _reference_changes(X, y, clf, candidates, eps):
-    """Whether the prediction of a candidate changes for the bound `eps`,
-    with the analytic gradients `W^T (p - e_y)` of the cross-entropy loss of
-    a fitted logistic regression."""
     X_cand = X[candidates]
-    probas = clf.predict_proba(X_cand)
-    y_star = probas.argmax(axis=1)
-    # A binary logistic regression has the logits `(0, w^T x + b)`.
-    W = clf.estimator_.coef_
-    if len(W) == 1:
-        W = np.vstack([np.zeros_like(W), W])
-    observed = clf.estimator_.classes_
-    one_hot = y_star[:, None] == observed[None, :]
-    grads = (probas[:, observed] - one_hot) @ W
+    y_star = clf.predict_proba(X_cand).argmax(axis=1)
+    grads = _logistic_regression_grads(clf, X_cand, y_star)
     is_lbld = ~np.isnan(y)
     anchors = [
         X[is_lbld & (y == c)].mean(axis=0)
@@ -75,8 +72,6 @@ def _reference_changes(X, y, clf, candidates, eps):
 
 class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
     def setUp(self):
-        # Overlapping blobs, such that mixing changes some predictions and
-        # the clustering is used.
         X, y_true = make_blobs(
             n_samples=12, centers=2, cluster_std=4.0, random_state=0
         )
@@ -146,6 +141,18 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
         ]
         self._test_param("init", "max_eps", test_cases)
 
+    def test_init_param_clf_grad_func(self, test_cases=None):
+        test_cases = [] if test_cases is None else test_cases
+        test_cases += [
+            (1, TypeError),
+            ("string", TypeError),
+            (lambda clf, X: X, ValueError),
+            (lambda clf, X, y_pred: X[:, :1], ValueError),
+            (None, None),
+            (_logistic_regression_grads, None),
+        ]
+        self._test_param("init", "clf_grad_func", test_cases)
+
     def test_init_param_cluster_algo(self, test_cases=None):
         test_cases = [] if test_cases is None else test_cases
         test_cases += [
@@ -203,35 +210,35 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
         return X, y, clf.fit(X, y)
 
     def test_loss_gradients(self):
-        # The finite differences match the analytic gradients of a logistic
-        # regression.
         X, y, clf = self._blobs()
         probas = clf.predict_proba(X)
         y_star = probas.argmax(axis=1)
         grads = _loss_gradients(clf, X, y_star)
         expected = (probas - np.eye(3)[y_star]) @ clf.estimator_.coef_
         np.testing.assert_allclose(grads, expected, rtol=1e-5, atol=1e-8)
-        # Inputs in single precision, e.g., features of a neural network,
-        # stay in single precision and get larger steps.
         X_32 = X.astype(np.float32)
         probas_32 = clf.predict_proba(X_32)
         expected_32 = (probas_32 - np.eye(3)[y_star]) @ clf.estimator_.coef_
         grads_32 = _loss_gradients(clf, X_32, y_star)
         np.testing.assert_allclose(grads_32, expected_32, rtol=1e-3, atol=1e-4)
-        # Integer inputs are differentiated in double precision.
         grads_int = _loss_gradients(clf, np.round(X).astype(int), y_star)
         self.assertEqual(grads_int.dtype, np.float64)
 
     def test_query(self):
         cluster_algo_dict = {"random_state": 0, "n_init": 1}
-        for labeled_classes, batch_size, eps, max_eps in product(
-            [(0, 1, 2), (0, 1)], [2, 5], [0.2, 0.05], [0.2, 1.0]
+        for labeled_classes, batch_size, eps, max_eps, grad_func in product(
+            [(0, 1, 2), (0, 1)],
+            [2, 5],
+            [0.2, 0.05],
+            [0.2, 1.0],
+            [None, _logistic_regression_grads],
         ):
             with self.subTest(
                 labeled_classes=labeled_classes,
                 batch_size=batch_size,
                 eps=eps,
                 max_eps=max_eps,
+                grad_func=grad_func,
             ):
                 X, y, clf = self._blobs(labeled_classes=labeled_classes)
                 cand = np.flatnonzero(np.isnan(y))
@@ -242,8 +249,6 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
                 kmeans = KMeans(n_clusters=batch_size, **cluster_algo_dict)
                 dist = kmeans.fit_transform(normalize(X[mix_cand]))
                 labels = dist.argmin(axis=1)
-                # The candidates closest to the center of each cluster; two
-                # candidates of a cluster of two are equally close.
                 expected = []
                 for b in range(batch_size):
                     dist_b = dist[labels == b, b]
@@ -252,6 +257,7 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
                 qs = AlfaMix(
                     eps=eps,
                     max_eps=max_eps,
+                    clf_grad_func=grad_func,
                     cluster_algo_dict=cluster_algo_dict,
                     random_state=0,
                 )
@@ -270,7 +276,6 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
                 no_mix_cand = np.setdiff1d(cand, mix_cand)
                 self.assertTrue(np.isneginf(utilities[:, no_mix_cand]).all())
 
-                # Candidates given as a feature matrix.
                 is_lbld = ~np.isnan(y)
                 query_indices_mat = qs.query(
                     X[is_lbld],
@@ -284,8 +289,6 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
                     self.assertIn(idx, closest)
 
     def test_query_few_candidates(self):
-        # All candidates of all bounds are selected, and the batch is filled
-        # at random.
         X, y, clf = self._blobs()
         cand = np.flatnonzero(np.isnan(y))
         mix_cand = _reference_mix_candidates(X, y, clf, cand, max_eps=0.4)
@@ -312,8 +315,6 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
             )
 
     def test_query_without_mix_candidates(self):
-        # Without labeled samples, there are no anchors. With constant
-        # probabilities, the gradients vanish. Then, the batch is random.
         X, y, _ = self._blobs()
         y_none = np.full(len(X), MISSING_LABEL)
         clf_none = SklearnClassifier(LogisticRegression(), classes=[0, 1, 2])
@@ -330,7 +331,6 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
             self.assertTrue((utilities[0, is_cand] == 0).all())
 
     def test_query_tuple_output(self):
-        # Further outputs of `predict_proba` are ignored.
         X = np.linspace(0, 1, 20).reshape(10, 2)
         y = np.hstack([[0, 1], np.full(8, MISSING_LABEL)])
         qs = AlfaMix(
