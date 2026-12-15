@@ -1,0 +1,24 @@
+[
+  {
+    "class" : "Bait",
+    "package" : "pool",
+    "method" : "Batch Active learning via Information maTrices (BAIT)",
+    "category" : "Hybrid",
+    "template" : "examples/template_pool_batch.py",
+    "tags" : ["pool", "classification", "single-annotator", "diverse-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "diverse-batch"
+    },
+    "batch_size" : "4",
+    "title" : "Batch Active learning via Information maTrices (BAIT)",
+    "refs" : ["ash2021gone", "huseljic2024fast", "martens2015optimizing"],
+    "sequence" : ["title", "text_0", "plot", "refs"],
+    "text_0" : "**Idea:** BAIT selects the batch whose Fisher information, together with the Fisher information of the labeled samples, best represents the Fisher information of all samples. The Fisher information combines the uncertainty of the predicted class-membership probabilities with the sample representations. BAIT greedily adds twice as many samples as the batch size and then removes the least useful ones again. Its binary approximation from Fast Fishing and its Kronecker-factored (K-FAC) approximation reduce the costs for many classes.",
+    "import_misc" : "from skactiveml.pool import Bait",
+    "init_qs" : "Bait(random_state=random_state)",
+    "query_params" : "X=X, y=y, clf=clf"
+  }
+]
