@@ -469,17 +469,17 @@ class TestParzenWindowClassifier(
         y = pwc.predict(self.fit_default_params["X"])
         np.testing.assert_array_equal(["tokyo", "tokyo", "tokyo"], y)
         pwc = ParzenWindowClassifier(
-            classes=["tokyo", "paris", "new york"],
+            classes=["new york", "paris", "tokyo"],
             missing_label="nan",
-            cost_matrix=[[0, 1, 4], [10, 0, 5], [2, 2, 0]],
+            cost_matrix=[[0, 2, 2], [5, 0, 10], [4, 1, 0]],
         )
         pwc.fit(X=self.fit_default_params["X"], y=self.y_nan)
         y = pwc.predict(self.fit_default_params["X"])
         np.testing.assert_array_equal(["paris", "paris", "paris"], y)
         pwc = ParzenWindowClassifier(
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             missing_label="nan",
-            cost_matrix=[[0, 1], [10, 0]],
+            cost_matrix=[[0, 10], [1, 0]],
         )
         pwc.fit(
             X=self.fit_default_params["X"],

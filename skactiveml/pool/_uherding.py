@@ -391,7 +391,7 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
         unc_cand = uncertainty_scores(
             probas=probas_cand,
             method=self.method,
-            is_multilabel=is_multilabel,
+            target_type=target_spec.target_type,
             multilabel_aggregation_fn=self.multilabel_aggregation_fn,
         )
         if not np.all(np.isfinite(unc_cand)) or np.allclose(unc_cand, 0.0):

@@ -230,7 +230,7 @@ class Falcun(SingleAnnotatorPoolQueryStrategy):
         unc_cand = uncertainty_scores(
             probas=probas_cand,
             method="margin_sampling",
-            is_multilabel=is_multilabel,
+            target_type=target_spec.target_type,
             multilabel_aggregation_fn=self.multilabel_aggregation_fn,
         )
 

@@ -7,6 +7,7 @@ import unittest
 import warnings
 import inspect
 
+from contextlib import nullcontext
 from copy import deepcopy
 from itertools import product
 from unittest.mock import patch
@@ -447,7 +448,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             estimator=Perceptron(),
             missing_label="nan",
             cost_matrix=1 - np.eye(2),
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             random_state=0,
         )
         self.assertRaises(
@@ -1011,7 +1012,13 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                     missing_label=None,
                     cost_matrix=costs,
                     random_state=0,
-                ).fit(X, y)
+                )
+                with (
+                    nullcontext()
+                    if classes == [0, 1]
+                    else self.assertWarns(FutureWarning)
+                ):
+                    clf.fit(X, y)
 
                 self.assertFalse(clf.is_fitted_)
                 prediction = clf.predict(X_test)
@@ -1423,6 +1430,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             "cost matrix without probabilities": {
                 "init_params": {
                     "estimator": Perceptron(),
+                    "classes": ["paris", "tokyo"],
                     "cost_matrix": [[0, 1], [1, 0]],
                 },
                 "error": ValueError,
@@ -2705,12 +2713,13 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                 prefit = SklearnClassifier(
                     LogisticRegression().fit(X, y), **params
                 )
-                fitted = SklearnClassifier(LogisticRegression(), **params).fit(
-                    X, y
-                )
-                np.testing.assert_array_equal(
-                    prefit.cost_matrix_, [[0, 1], [10, 0]]
-                )
+                fitted = SklearnClassifier(LogisticRegression(), **params)
+                with self.assertWarns(FutureWarning):
+                    fitted.fit(X, y)
+                with self.assertWarns(FutureWarning):
+                    np.testing.assert_array_equal(
+                        prefit.cost_matrix_, [[0, 1], [10, 0]]
+                    )
                 np.testing.assert_array_equal(
                     prefit.cost_matrix_, fitted.cost_matrix_
                 )
@@ -3236,7 +3245,7 @@ class TestSlidingWindowClassifier(
             estimator=SklearnClassifier(Perceptron(), missing_label="nan"),
             missing_label="nan",
             cost_matrix=1 - np.eye(2),
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             random_state=0,
         )
         self.assertRaises(
@@ -3611,7 +3620,13 @@ class TestSlidingWindowClassifier(
                     clf = SlidingWindowClassifier(
                         member, classes=outer_classes, cost_matrix=costs
                     )
-                    getattr(clf, method)(X, y)
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always")
+                        getattr(clf, method)(X, y)
+                    self.assertEqual(
+                        [w.category for w in caught].count(FutureWarning),
+                        int(outer_classes == [2, 1]),
+                    )
                     declared = outer_classes or inner_classes or [1, 2]
                     order = np.argsort(declared)
                     canonical_costs = costs[np.ix_(order, order)]
@@ -3652,7 +3667,8 @@ class TestSlidingWindowClassifier(
                     cost_matrix=None if source == "inner" else outer_costs,
                     missing_label=None,
                 )
-                getattr(clf, method)(X, [None] * len(X))
+                with self.assertWarns(FutureWarning):
+                    getattr(clf, method)(X, [None] * len(X))
                 np.testing.assert_array_equal(
                     clf.predict(query), [classes[1]] * len(query)
                 )
@@ -3660,7 +3676,8 @@ class TestSlidingWindowClassifier(
                     clf.cost_matrix_, canonical_costs
                 )
 
-                clf.partial_fit(X, classes)
+                with self.assertWarns(FutureWarning):
+                    clf.partial_fit(X, classes)
                 expected = np.asarray(classes)[
                     np.argmin(
                         clf.predict_proba(query) @ canonical_costs, axis=1
@@ -4442,6 +4459,16 @@ assert np.isfinite(estimator.predict_proba(X)).all()
             np.testing.assert_array_equal(
                 clf.cost_matrix_, 1 - np.eye(len(clf.classes_))
             )
+
+        def test_costs_follow_declared_class_order_before_fit(self):
+            init_params = deepcopy(self.init_default_params)
+            init_params.update(classes=[1, 0], cost_matrix=[[0, 1], [9, 0]])
+            clf = SkorchClassifier(**init_params)
+
+            with self.assertWarns(FutureWarning):
+                clf.predict_proba(self.X)
+
+            np.testing.assert_array_equal(clf.cost_matrix_, [[0, 9], [1, 0]])
 
         def test_multilabel_public_fallback_preserves_predictions(self):
             init_params = deepcopy(self.init_default_params)

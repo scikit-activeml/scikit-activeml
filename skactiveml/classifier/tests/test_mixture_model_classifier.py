@@ -345,9 +345,9 @@ class TestMixtureModelClassifier(
         np.testing.assert_array_equal(["tokyo", "tokyo", "tokyo"], y)
         cmm = MixtureModelClassifier(
             mixture_model=mixture,
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             missing_label="nan",
-            cost_matrix=[[0, 1], [10, 0]],
+            cost_matrix=[[0, 10], [1, 0]],
         )
         cmm.fit(X=self.fit_default_params["X"], y=self.fit_default_params["y"])
         y = cmm.predict(self.fit_default_params["X"])

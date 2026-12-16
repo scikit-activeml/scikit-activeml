@@ -480,11 +480,12 @@ class ParallelUtilityEstimationWrapper(_TargetPreservingWrapper):
     ----------
     query_strategy : skactiveml.base.SingleAnnotatorPoolQueryStrategy
         The strategy used for computing the utilities of the candidates.
-    n_jobs : int, default=-1
+    n_jobs : int != 0 or None, default=-1
         Determines the number of maximum number of parallel utility
         computations. If `n_jobs` is set to -1 (default), the number of
         parallel computations is set to the number of available CPU cores are.
-        For further details refer to `n_jobs` in `joblib.Parallel`.
+        `None` means 1. For further details refer to `n_jobs` in
+        `joblib.Parallel`.
     parallel_dict : dict-like, default=None
         Further arguments that will be passed to `joblib.Parallel`. Note that,
         `n_jobs` should not be set in `parallel_dict`.
@@ -618,7 +619,11 @@ class ParallelUtilityEstimationWrapper(_TargetPreservingWrapper):
                 f"`parallel_dict` is of type `{type(self.parallel_dict)}` "
                 f"but must be a dictionary or None."
             )
-        parallel_dict["n_jobs"] = min(self.n_jobs, len(X_cand))
+        n_jobs = 1 if self.n_jobs is None else self.n_jobs
+        check_scalar(n_jobs, "n_jobs", (int, np.integer))
+        if n_jobs == 0:
+            raise ValueError("`n_jobs` must be a nonzero integer or `None`.")
+        parallel_dict["n_jobs"] = min(n_jobs, len(X_cand))
         parallel_pool = Parallel(**parallel_dict)
 
         def query_lambda_func(chunk_candidates, chunk_kwargs):

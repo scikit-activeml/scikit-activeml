@@ -306,7 +306,7 @@ class Clue(SingleAnnotatorPoolQueryStrategy):
             uncertainties = uncertainty_scores(
                 probas=main,
                 method=self.method,
-                is_multilabel=is_multilabel,
+                target_type=target_spec.target_type,
                 multilabel_aggregation_fn=self.multilabel_aggregation_fn,
             )
         elif not is_clf and uncertainties is None:

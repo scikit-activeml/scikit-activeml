@@ -187,7 +187,12 @@ class TestAnnotatorLogisticRegression(
             ("test", ValueError),
             (None, None),
         ]
-        self._test_param("init", "cost_matrix", test_cases)
+        self._test_param(
+            "init",
+            "cost_matrix",
+            test_cases,
+            replace_init_params={"classes": ["paris", "tokyo"]},
+        )
 
     def test_init_param_classes(self):
         test_cases = [

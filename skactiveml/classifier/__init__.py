@@ -34,3 +34,6 @@ try:
     __all__ += ["CapyMOAClassifier"]
 except ImportError:  # pragma: no cover
     pass
+
+# Imported last, because it imports `SkorchClassifier` from this package.
+from . import multiannotator
