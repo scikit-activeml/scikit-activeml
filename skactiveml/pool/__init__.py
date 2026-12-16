@@ -41,6 +41,7 @@ from ._core_set import CoreSet, k_greedy_center
 from ._typi_clust import TypiClust
 from ._badge import Badge
 from ._alfa_mix import AlfaMix
+from ._bait import Bait
 from ._prob_cover import ProbCover
 from ._contrastive_al import ContrastiveAL
 from ._clue import Clue
@@ -98,6 +99,7 @@ __all__ = [
     "TypiClust",
     "Badge",
     "AlfaMix",
+    "Bait",
     "ProbCover",
     "ContrastiveAL",
     "GreedyBALD",
