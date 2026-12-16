@@ -59,15 +59,15 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
     same sum or mean of `v_i v_i^T`. Since
     `tr(kron(A_S, B_S)^-1 kron(A, B)) = tr(A_S^-1 A) * tr(B_S^-1 B)`, BAIT
     then minimizes this product, where `A` and `B` are the means over all
-    samples and `A_S` and `B_S` the sums over the labeled samples and the
-    batch with the same weights as `M_S`, each with `lmbda * I` added. The
-    factors have `n_classes^2` and `n_features^2` entries, and each greedy
-    step inverts one matrix of shape `(n_classes, n_classes)` per
-    candidate. The authors of [2]_ developed this variant as a further
-    approximation of BAIT, but neither [1]_ nor [2]_ describes it. It
-    separates the uncertainty `A_i` of a sample from its representation
-    `v_i`: a confidently predicted sample still decreases `tr(B_S^-1 B)`,
-    whereas it hardly changes the Fisher information of the other variants.
+    samples and `A_S` and `B_S` the factors of the labeled samples and the
+    batch, each with `lmbda * I` added. The factors have `n_classes^2` and
+    `n_features^2` entries, and each greedy step inverts one matrix of shape
+    `(n_classes, n_classes)` per candidate. The authors of [2]_ developed
+    this variant as a further approximation of BAIT, but neither [1]_ nor
+    [2]_ describes it. It separates the uncertainty `A_i` of a sample from
+    its representation `v_i`: a confidently predicted sample still decreases
+    `tr(B_S^-1 B)`, whereas it hardly changes the Fisher information of the
+    other variants.
 
     Parameters
     ----------
@@ -280,10 +280,8 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
         else:
             probas_cand, V_cand = probas_X[mapping], V_X[mapping]
 
-        # As in the original implementation, the Fisher information of all
-        # samples and of the labeled samples are means, and the selected
-        # Fisher information is the mean over the labeled samples and the
-        # batch, i.e., each candidate gets the weight `weight_cand`.
+        # The weights of the labeled samples and the candidates follow the
+        # original implementation.
         is_lbld = is_labeled(y, missing_label=self.missing_label_)
         n_labeled = int(is_lbld.sum())
         weight_lbld = n_labeled / (n_labeled + batch_size)
