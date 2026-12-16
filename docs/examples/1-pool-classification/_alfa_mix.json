@@ -1,0 +1,24 @@
+[
+  {
+    "class" : "AlfaMix",
+    "package" : "pool",
+    "method" : "Active Learning by Feature Mixing (ALFA-Mix)",
+    "category" : "Hybrid",
+    "template" : "examples/template_pool_batch.py",
+    "tags" : ["pool", "classification", "single-annotator", "diverse-batch"],
+    "example_setup" : {
+      "task" : "classification",
+      "target_type" : "single-output",
+      "annotation_type" : "single-annotator",
+      "selection" : "diverse-batch"
+    },
+    "batch_size" : "4",
+    "title" : "Active Learning by Feature Mixing (ALFA-Mix)",
+    "refs" : ["parvaneh2022active"],
+    "sequence" : ["title", "text_0", "plot", "refs"],
+    "text_0" : "**Idea:** ALFA-Mix interpolates the representation of each unlabeled sample with the mean representations of the labeled samples per class. If the predicted class of an interpolation differs from the prediction for the unlabeled sample, the sample is a candidate, because small changes in its representation change the prediction. The allowed size of the interpolation grows until there are more candidates than the batch size. The candidates are clustered, and the candidate closest to each cluster center is selected to obtain a diverse batch.",
+    "import_misc" : "from skactiveml.pool import AlfaMix",
+    "init_qs" : "AlfaMix(random_state=random_state)",
+    "query_params" : "X=X, y=y, clf=clf"
+  }
+]
