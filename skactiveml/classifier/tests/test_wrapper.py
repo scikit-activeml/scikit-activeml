@@ -7,7 +7,6 @@ import unittest
 import warnings
 import inspect
 
-from contextlib import nullcontext
 from copy import deepcopy
 from itertools import product
 from unittest.mock import patch
@@ -1012,13 +1011,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                     missing_label=None,
                     cost_matrix=costs,
                     random_state=0,
-                )
-                with (
-                    nullcontext()
-                    if classes == [0, 1]
-                    else self.assertWarns(FutureWarning)
-                ):
-                    clf.fit(X, y)
+                ).fit(X, y)
 
                 self.assertFalse(clf.is_fitted_)
                 prediction = clf.predict(X_test)
@@ -2714,9 +2707,19 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                     LogisticRegression().fit(X, y), **params
                 )
                 fitted = SklearnClassifier(LogisticRegression(), **params)
-                with self.assertWarns(FutureWarning):
+                with (
+                    patch("skactiveml.base._cost_matrix_order_warned", False),
+                    self.assertWarnsRegex(
+                        FutureWarning, "`cost_matrix` follows"
+                    ),
+                ):
                     fitted.fit(X, y)
-                with self.assertWarns(FutureWarning):
+                with (
+                    patch("skactiveml.base._cost_matrix_order_warned", False),
+                    self.assertWarnsRegex(
+                        FutureWarning, "`cost_matrix` follows"
+                    ),
+                ):
                     np.testing.assert_array_equal(
                         prefit.cost_matrix_, [[0, 1], [10, 0]]
                     )
@@ -3620,7 +3623,12 @@ class TestSlidingWindowClassifier(
                     clf = SlidingWindowClassifier(
                         member, classes=outer_classes, cost_matrix=costs
                     )
-                    with warnings.catch_warnings(record=True) as caught:
+                    with (
+                        patch(
+                            "skactiveml.base._cost_matrix_order_warned", False
+                        ),
+                        warnings.catch_warnings(record=True) as caught,
+                    ):
                         warnings.simplefilter("always")
                         getattr(clf, method)(X, y)
                     self.assertEqual(
@@ -3667,8 +3675,7 @@ class TestSlidingWindowClassifier(
                     cost_matrix=None if source == "inner" else outer_costs,
                     missing_label=None,
                 )
-                with self.assertWarns(FutureWarning):
-                    getattr(clf, method)(X, [None] * len(X))
+                getattr(clf, method)(X, [None] * len(X))
                 np.testing.assert_array_equal(
                     clf.predict(query), [classes[1]] * len(query)
                 )
@@ -3676,8 +3683,7 @@ class TestSlidingWindowClassifier(
                     clf.cost_matrix_, canonical_costs
                 )
 
-                with self.assertWarns(FutureWarning):
-                    clf.partial_fit(X, classes)
+                clf.partial_fit(X, classes)
                 expected = np.asarray(classes)[
                     np.argmin(
                         clf.predict_proba(query) @ canonical_costs, axis=1
@@ -4465,8 +4471,7 @@ assert np.isfinite(estimator.predict_proba(X)).all()
             init_params.update(classes=[1, 0], cost_matrix=[[0, 1], [9, 0]])
             clf = SkorchClassifier(**init_params)
 
-            with self.assertWarns(FutureWarning):
-                clf.predict_proba(self.X)
+            clf.predict_proba(self.X)
 
             np.testing.assert_array_equal(clf.cost_matrix_, [[0, 9], [1, 0]])
 

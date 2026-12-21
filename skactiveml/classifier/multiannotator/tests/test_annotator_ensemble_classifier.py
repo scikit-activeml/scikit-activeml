@@ -1,4 +1,3 @@
-from contextlib import nullcontext
 from copy import deepcopy
 import pickle
 import unittest
@@ -150,17 +149,12 @@ class TestAnnotatorEnsembleClassifier(
                 member = ParzenWindowClassifier(
                     classes=inner_classes, cost_matrix=costs
                 )
-                with (
-                    self.assertWarns(FutureWarning)
-                    if inner_classes == [2, 1]
-                    else nullcontext()
-                ):
-                    reference = ParzenWindowClassifier(
-                        classes=inner_classes, cost_matrix=costs
-                    ).fit(X, y[:, 0])
-                    clf = AnnotatorEnsembleClassifier(
-                        [("pwc", member)], classes=[2, 1], voting="hard"
-                    ).fit(X, y)
+                reference = ParzenWindowClassifier(
+                    classes=inner_classes, cost_matrix=costs
+                ).fit(X, y[:, 0])
+                clf = AnnotatorEnsembleClassifier(
+                    [("pwc", member)], classes=[2, 1], voting="hard"
+                ).fit(X, y)
                 np.testing.assert_array_equal(
                     clf.predict(query), reference.predict(query)
                 )
