@@ -807,6 +807,8 @@ class SkactivemlClassifierTest(unittest.TestCase):
             with warnings.catch_warnings():
                 warnings.simplefilter("error", FutureWarning)
                 clf.fit(X, y)
+                clf.set_params(cost_matrix=[[0, 1], [1, 0]])
+                clf.fit(X, y)
                 clf.set_params(classes=[0, 1], cost_matrix=[[0, 3], [2, 0]])
                 clf.fit(X, y)
             clf.set_params(classes=[1, 0], cost_matrix=[[0, 2], [3, 0]])
