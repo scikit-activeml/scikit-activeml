@@ -1498,7 +1498,7 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
             self.cost_matrix_ = self.cost_matrix_[:, class_indices]
 
     def _warn_cost_matrix_order(self):
-        """Warn once if `cost_matrix` is given and `classes` are unsorted."""
+        """Warn once if sorting `classes` changes the given `cost_matrix`."""
         global _cost_matrix_order_warned
         if (
             _cost_matrix_order_warned
@@ -1506,8 +1506,9 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
             or self.classes is None
         ):
             return
-        classes = _as_class_vocabulary_array(self.classes)
-        if np.any(np.argsort(classes) != np.arange(len(classes))):
+        order = np.argsort(_as_class_vocabulary_array(self.classes))
+        cost_matrix = np.asarray(self.cost_matrix)
+        if not np.array_equal(cost_matrix[np.ix_(order, order)], cost_matrix):
             warnings.warn(
                 "`cost_matrix` follows the declared order of `classes`. "
                 "From 1.2, it follows the sorted `classes_`, like "
