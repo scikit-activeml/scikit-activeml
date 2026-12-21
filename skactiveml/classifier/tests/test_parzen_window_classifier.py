@@ -1,7 +1,6 @@
 import unittest
 
 import numpy as np
-from sklearn.utils._testing import assert_allclose
 from sklearn.utils.validation import NotFittedError
 from skactiveml.tests.template_estimator import TemplateClassFrequencyEstimator
 
@@ -146,7 +145,7 @@ class TestParzenWindowClassifier(
             pwc.target_spec_.classes,
             (("no", "yes"), ("off", "on")),
         )
-        assert_allclose(
+        np.testing.assert_allclose(
             pwc.predict_freq([[0]]),
             [[[1, np.exp(-1)], [np.exp(-1), 1]]],
         )
@@ -175,7 +174,9 @@ class TestParzenWindowClassifier(
             pwc.predict_freq([[1, 0, 0]]),
             [[[2, 0], [0, 2]]],
         )
-        assert_allclose(pwc.predict_proba([[1, 0, 0]]), [[0.25, 2 / 3]])
+        np.testing.assert_allclose(
+            pwc.predict_proba([[1, 0, 0]]), [[0.25, 2 / 3]]
+        )
         np.testing.assert_array_equal(pwc.predict([[1, 0, 0]]), [["no", "on"]])
 
         pwc.fit(

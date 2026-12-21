@@ -78,6 +78,10 @@ _TARGET_SPEC_NOT_PROVIDED = object()
 
 _DEFAULT_BUDGET = 0.1
 
+# The `cost_matrix` order warning is issued once per process: query strategies
+# refit many clones of a classifier, which a flag per classifier would miss.
+_cost_matrix_order_warned = False
+
 
 def _maps_to_samples(candidates):
     """Check whether an acquisition result is indexed w.r.t. `X`.
@@ -1494,8 +1498,13 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
             self.cost_matrix_ = self.cost_matrix_[:, class_indices]
 
     def _warn_cost_matrix_order(self):
-        """Warn if `cost_matrix` is given and `classes` are not sorted."""
-        if self.cost_matrix is None or self.classes is None:
+        """Warn once if `cost_matrix` is given and `classes` are unsorted."""
+        global _cost_matrix_order_warned
+        if (
+            _cost_matrix_order_warned
+            or self.cost_matrix is None
+            or self.classes is None
+        ):
             return
         classes = _as_class_vocabulary_array(self.classes)
         if np.any(np.argsort(classes) != np.arange(len(classes))):
@@ -1509,6 +1518,7 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
                 "`order = np.argsort(classes)`.",
                 FutureWarning,
             )
+            _cost_matrix_order_warned = True
 
     def _class_label_dtype(self):
         """Return the dtype the declared class labels are described by.
