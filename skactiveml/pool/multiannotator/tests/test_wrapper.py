@@ -422,6 +422,16 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
 
         self.assertRaises(ValueError, wrapper.query, self.X, self.y)
 
+        random_state = np.random.RandomState(self.random_state)
+        initial_state = random_state.get_state()
+        wrapper = SingleAnnotatorWrapper(random, random_state=random_state)
+        query_indices = [
+            wrapper.query(self.X, self.y, candidates=self.X_cand, batch_size=5)
+            for _ in range(2)
+        ]
+        np.testing.assert_array_equal(*query_indices)
+        np.testing.assert_equal(random_state.get_state(), initial_state)
+
     def test_query_param_candidates(self):
         random = RandomSampling(random_state=self.random_state)
         X_cand = [1, 0, 2, 4]
