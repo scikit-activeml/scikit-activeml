@@ -1125,6 +1125,7 @@ if successful_skorch_torch_import:
                             "max_epochs": 1,
                             "train_split": None,
                             "verbose": 0,
+                            "torch_load_kwargs": {"weights_only": False},
                         },
                         random_state=0,
                     ).fit(X, y)
