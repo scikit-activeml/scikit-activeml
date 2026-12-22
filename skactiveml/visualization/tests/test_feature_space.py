@@ -848,6 +848,21 @@ class TestFeatureSpace(unittest.TestCase):
         for ax in returned_axes:
             self.assertGreater(len(ax.collections), 0)
 
+    def test_plot_annotator_utilities_keeps_candidate_order(self):
+        X, y_multi, feature_bound = self.multi_annotator_fallback_pool()
+        qs = MappingOnlyMultiAnnotatorStrategy(random_state=0)
+
+        plot_annotator_utilities(
+            qs=qs,
+            X=X,
+            y=y_multi,
+            candidates=[3, 1],
+            feature_bound=feature_bound,
+            res=5,
+        )
+
+        np.testing.assert_array_equal(qs.candidates_, [3, 1])
+
     def test_plot_annotator_utilities_preserves_categorical_targets(self):
         X = np.array(
             [[-2.0, 0.0], [-1.0, 1.0], [1.0, 0.0], [2.0, 1.0], [0.0, 1.0]]
