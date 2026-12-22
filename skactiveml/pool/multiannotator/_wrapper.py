@@ -14,7 +14,6 @@ from ...utils import (
     check_type,
     MISSING_LABEL,
     majority_vote,
-    check_random_state,
     check_scalar,
     check_equal_missing_label,
 )
@@ -436,8 +435,6 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
         pref_n_annotators,
         qs_indices,
     ):
-        random_state = check_random_state(self.random_state)
-
         n_annotators = A_cand.shape[1]
         n_samples = A_cand.shape[0]
 
@@ -462,7 +459,7 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
         for batch_index in range(batch_size):  # actual batch index
             utilities[batch_index] = s_utilities[sample_index]
             query_indices[batch_index] = rand_argmax(
-                utilities[batch_index], random_state=random_state
+                utilities[batch_index], random_state=self.random_state_
             )
 
             s_utilities[
