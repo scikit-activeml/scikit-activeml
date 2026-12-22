@@ -1066,6 +1066,13 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
                 np.array([], int),
                 len(self.X),
             ),
+            (
+                "no available annotator for a candidate array",
+                self.y,
+                self.X_cand,
+                np.zeros_like(self.A_cand),
+                len(self.X_cand),
+            ),
         ]
 
         for name, y, candidates, annotators, n_rows in cases:

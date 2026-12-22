@@ -987,7 +987,7 @@ class MultiAnnotatorPoolQueryStrategy(PoolQueryStrategy):
 
         if n_candidate_pairs == 0:
             # Abort before any strategy code sees the empty candidate slice.
-            n_rows = len(X) if _maps_to_samples(candidates) else 0
+            n_rows = len(X if _maps_to_samples(candidates) else candidates)
             raise _ExhaustedCandidatePool(
                 _answer_exhausted_candidate_pool(
                     (0, 2),
