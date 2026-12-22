@@ -1017,6 +1017,19 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
         self.assertEqual((4, 2, 3), utilities.shape)
         self.check_max(best_cand_indices, utilities)
 
+    def test_query_annotator_indices_without_candidates(self):
+        y = np.array([[0, 0, 1], [0, 1, -1], [1, 0, 1], [-1, -1, -1]])
+        wrapper = SingleAnnotatorWrapper(
+            RandomSampling(missing_label=-1, random_state=self.random_state),
+            missing_label=-1,
+            random_state=self.random_state,
+        )
+
+        query_indices = wrapper.query(self.X, y, annotators=[1], batch_size=4)
+
+        np.testing.assert_array_equal(np.sort(query_indices[:, 0]), range(4))
+        np.testing.assert_array_equal(query_indices[:, 1], 1)
+
     def test_query_exhausted_candidate_pool(self):
         wrapper = SingleAnnotatorWrapper(
             RandomSampling(random_state=self.random_state),

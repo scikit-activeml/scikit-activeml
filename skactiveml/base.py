@@ -1098,7 +1098,7 @@ class MultiAnnotatorPoolQueryStrategy(PoolQueryStrategy):
                 A_cand = unlbd_pairs[unlbd_sample_indices]
             elif annotators.ndim == 1:
                 candidates = np.arange(len(X), dtype=int)
-                A_cand = np.full_like(y, False)
+                A_cand = np.full((len(X), y.shape[1]), False)
                 A_cand[:, annotators] = True
             else:
                 candidates = np.arange(len(X), dtype=int)
