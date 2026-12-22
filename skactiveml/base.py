@@ -1063,13 +1063,15 @@ class MultiAnnotatorPoolQueryStrategy(PoolQueryStrategy):
 
         Returns
         -------
-        candidates : np.ndarray of shape (n_selectable_candidates, n_features)
+        candidates : np.ndarray of shape (n_candidates, n_features)
             Candidate samples from which the strategy can query the label.
-        mapping : np.ndarray of shape (n_selectable_candidates) or None
+        mapping : np.ndarray of shape (n_candidates) or None
             Index array that maps `candidates` to `X`
             (`candidates = X[mapping]`).
-        A_cand : np.ndarray of shape(n_selectable_candidates, n_annotators)
-            Available annotator-sample-pairs with respect to `candidates`.
+        A_cand : np.ndarray of shape (n_candidates, n_annotators)
+            Available annotator-sample-pairs with respect to `candidates`. A
+            boolean `annotators` array can include candidates without an
+            available annotator.
         """
         unlbd_pairs = is_unlabeled(y, self.missing_label_)
         unlbd_sample_indices = np.argwhere(

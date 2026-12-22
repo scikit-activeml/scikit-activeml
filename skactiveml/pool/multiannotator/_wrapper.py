@@ -18,6 +18,7 @@ from ...utils import (
     check_scalar,
     check_equal_missing_label,
 )
+from .._wrapper import _CANDIDATE_ALIGNED_KWARGS, _subset_query_kwargs
 
 
 class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
@@ -209,6 +210,21 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             candidates, annotators, X, y
         )
 
+        # Exclude samples without an available annotator.
+        is_selectable = A_cand.any(axis=1)
+        A_cand = A_cand[is_selectable]
+        if mapping is None:
+            X_cand = X_cand[is_selectable]
+            query_kwargs = _subset_query_kwargs(
+                query_kwargs,
+                _CANDIDATE_ALIGNED_KWARGS,
+                is_selectable,
+                len(candidates),
+                "n_candidates",
+            )
+        else:
+            mapping = mapping[is_selectable]
+
         random_state = self.random_state_
 
         check_type(
@@ -253,12 +269,12 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
 
         y_sq = y_aggregate(y)
 
-        n_selectable_candidates = len(X_cand)
+        n_selectable_candidates = len(A_cand)
         n_candidates = len(candidates) if candidates is not None else len(X)
         n_annotators = y.shape[1]
         n_samples = X.shape[0]
 
-        batch_size_sq = min(batch_size, X_cand.shape[0])
+        batch_size_sq = min(batch_size, n_selectable_candidates)
 
         # check n_annotators_per_sample and set pref_n_annotators
         if isinstance(n_annotators_per_sample, (int, np.integer)):
@@ -322,11 +338,10 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
                 A_perf = np.zeros_like(A_perf, dtype=float)
 
             if A_perf.shape == (n_candidates, n_annotators):
-                annotator_utilities = A_perf[np.newaxis, :, :].repeat(
+                rows = mapping if candidates is None else is_selectable
+                annotator_utilities = A_perf[np.newaxis, rows, :].repeat(
                     batch_size_sq, axis=0
                 )
-                if candidates is None:
-                    annotator_utilities = annotator_utilities[:, mapping, :]
             elif A_perf.shape == (n_annotators,):
                 annotator_utilities = (
                     A_perf[np.newaxis, np.newaxis, :]
@@ -336,7 +351,7 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             else:
                 raise ValueError(
                     f"`A_perf` is of shape {A_perf.shape}, but must be of "
-                    f"shape ({n_selectable_candidates}, {n_annotators}) or of "
+                    f"shape ({n_candidates}, {n_annotators}) or of "
                     f"shape ({n_annotators},)."
                 )
         else:
@@ -389,12 +404,15 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             sample_indices,
         )
 
+        # Map the rows back to `candidates` or `X`.
         if mapping is None:
-            return re_val
-        elif return_utilities:
+            mapping, n_rows = np.flatnonzero(is_selectable), n_candidates
+        else:
+            n_rows = n_samples
+        if return_utilities:
             w_indices, w_utilities = re_val
             utilities = np.full(
-                (effective_pair_batch_size, n_samples, n_annotators), np.nan
+                (effective_pair_batch_size, n_rows, n_annotators), np.nan
             )
             utilities[:, mapping, :] = w_utilities
             indices = np.zeros_like(w_indices)

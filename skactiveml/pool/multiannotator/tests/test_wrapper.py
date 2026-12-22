@@ -1,4 +1,5 @@
 from functools import wraps
+from itertools import product
 import unittest
 from unittest.mock import patch
 import warnings
@@ -897,6 +898,36 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
         self.assertEqual((5, 4, 3), utilities.shape)
         self.check_max(best_cand_indices, utilities)
         self.check_availability(best_cand_indices, A_cand)
+
+        wrapper = SingleAnnotatorWrapper(
+            UncertaintySampling(random_state=self.random_state),
+            random_state=self.random_state,
+        )
+        for (candidates, annotators), A_perf in product(
+            [
+                (None, None),
+                (None, A_cand),
+                (np.arange(4), A_cand),
+                (X_cand, A_cand),
+            ],
+            [[2, 1, 0], [[2, 1, 0], [0, 1, 2], [0, 2, 1], [2, 1, 0]]],
+        ):
+            with self.subTest(
+                candidates=candidates, annotators=annotators, A_perf=A_perf
+            ):
+                best_cand_indices, utilities = wrapper.query(
+                    self.X,
+                    self.y,
+                    candidates=candidates,
+                    annotators=annotators,
+                    A_perf=A_perf,
+                    clf=SklearnClassifier(GaussianProcessClassifier()),
+                    utility_weight=[9, 1, 9, 3],
+                    return_utilities=True,
+                )
+                np.testing.assert_array_equal(best_cand_indices, [[3, 0]])
+                self.assertEqual((1, 4, 3), utilities.shape)
+                self.check_max(best_cand_indices, utilities)
 
     def test_query_custom_annotator_special_preference(self):
         random = RandomSampling(random_state=self.random_state)
