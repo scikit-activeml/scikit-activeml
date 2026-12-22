@@ -600,7 +600,7 @@ class MultiAnnotatorPoolQueryStrategyTest(unittest.TestCase):
         annotators_values = [
             None,
             np.array([0]),
-            np.array([[False, True], [True, True]]),
+            np.array([[False, False], [True, True]]),
         ]
 
         for (i, candidates), (j, annotators) in product(
@@ -626,11 +626,9 @@ class MultiAnnotatorPoolQueryStrategyTest(unittest.TestCase):
                 np.testing.assert_array_equal(A_cand, expected_A_cand)
                 np.testing.assert_array_equal(X[mapping], X_cand)
             if i == 0 and j == 2:
-                np.testing.assert_array_equal(annotators[mapping], A_cand)
+                np.testing.assert_array_equal(annotators, A_cand)
                 np.testing.assert_array_equal(X[mapping], X_cand)
-                np.testing.assert_array_equal(
-                    mapping, np.nonzero(np.any(A_cand, axis=1))[0]
-                )
+                np.testing.assert_array_equal(mapping, np.arange(len(X)))
             if i == 1 and j == 0:
                 np.testing.assert_array_equal(X[mapping], X_cand)
                 np.testing.assert_array_equal(
@@ -644,11 +642,9 @@ class MultiAnnotatorPoolQueryStrategyTest(unittest.TestCase):
                 np.testing.assert_array_equal(X[mapping], X_cand)
                 np.testing.assert_array_equal(mapping, candidates)
             if i == 1 and j == 2:
-                np.testing.assert_array_equal(annotators[mapping], A_cand)
+                np.testing.assert_array_equal(annotators, A_cand)
                 np.testing.assert_array_equal(X[mapping], X_cand)
-                np.testing.assert_array_equal(
-                    mapping, candidates[np.any(A_cand, axis=1)]
-                )
+                np.testing.assert_array_equal(mapping, candidates)
             if i == 2 and j == 0:
                 self.assertEqual(mapping, None)
                 np.testing.assert_array_equal(X_cand, candidates)
