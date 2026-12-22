@@ -834,7 +834,7 @@ def _general_plot_utilities(qs, X, y, candidates=None, **kwargs):
     )
     if candidates.ndim == 1:
         X_utils = X
-        candidates = check_indices(candidates, X)
+        candidates = check_indices(candidates, X, unique=False)
     else:
         X_utils = candidates
 

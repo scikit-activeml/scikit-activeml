@@ -931,6 +931,7 @@ class MultiAnnotatorPoolQueryStrategy(PoolQueryStrategy):
         if target_spec is _TARGET_SPEC_NOT_PROVIDED:
             self._resolve_target_spec(y, classes=classes)
 
+        given_candidates = candidates
         (
             X,
             y,
@@ -940,6 +941,10 @@ class MultiAnnotatorPoolQueryStrategy(PoolQueryStrategy):
         ) = super()._validate_data(
             X, y, candidates, batch_size, return_utilities, reset, check_X_dict
         )
+        if candidates is not None and candidates.ndim == 1:
+            # Restore the given order, which the rows of other arrays follow.
+            first = np.unique(given_candidates, return_index=True)[1]
+            candidates = candidates[np.argsort(first)]
 
         check_array(
             y, dtype=None, ensure_2d=True, ensure_all_finite="allow-nan"

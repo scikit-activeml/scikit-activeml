@@ -1030,6 +1030,38 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
         np.testing.assert_array_equal(np.sort(query_indices[:, 0]), range(4))
         np.testing.assert_array_equal(query_indices[:, 1], 1)
 
+    def test_query_unsorted_candidates(self):
+        wrapper = SingleAnnotatorWrapper(
+            RandomSampling(random_state=self.random_state),
+            random_state=self.random_state,
+        )
+
+        for param in ["annotators", "A_perf"]:
+            with self.subTest(param=param):
+                query_indices = wrapper.query(
+                    self.X,
+                    self.y,
+                    candidates=[1, 2, 0],
+                    batch_size=3,
+                    **{param: np.eye(3)},
+                )
+                self.assertEqual(
+                    set(map(tuple, query_indices.tolist())),
+                    {(1, 0), (2, 1), (0, 2)},
+                )
+
+        results = [
+            wrapper.query(
+                self.X,
+                self.y,
+                candidates=candidates,
+                batch_size=6,
+                return_utilities=True,
+            )
+            for candidates in ([2, 0, 2], [2, 0])
+        ]
+        np.testing.assert_equal(*results)
+
     def test_query_exhausted_candidate_pool(self):
         wrapper = SingleAnnotatorWrapper(
             RandomSampling(random_state=self.random_state),
