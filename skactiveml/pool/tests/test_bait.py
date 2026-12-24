@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from sklearn.datasets import make_blobs
@@ -11,19 +12,32 @@ from skactiveml.utils import MISSING_LABEL
 from skactiveml.tests.template_query_strategy import (
     TemplateSingleAnnotatorPoolQueryStrategy,
 )
-from skactiveml.tests.utils import (
-    ParzenWindowClassifierEmbedding,
-    ParzenWindowClassifierTuple,
-)
+from skactiveml.tests.utils import ParzenWindowClassifierEmbedding
+
+
+def _embed(X):
+    return X[:, ::-1] ** 2 / 10
+
+
+class _EmbeddingClassifier(SklearnClassifier):
+    def predict_proba(self, X, return_embeddings=False):
+        probas = super().predict_proba(X)
+        return (probas, _embed(X)) if return_embeddings else probas
+
+
+class _TupleClassifier(SklearnClassifier):
+    def predict_proba(self, X):
+        return super().predict_proba(X), _embed(X)
+
+
+class _NanEmbeddingClassifier(SklearnClassifier):
+    def predict_proba(self, X):
+        return super().predict_proba(X), np.full(X.shape, np.nan)
 
 
 def _explicit_gradients(probas, V, binary):
-    """Builds the weighted log-likelihood gradients explicitly, as the
-    original implementation and the Fast Fishing implementation do."""
     n_samples, n_classes = probas.shape
     if binary:
-        # Rank-two gradients of the Bernoulli likelihood of the most probable
-        # class, weighted with the square roots of `(p_max, 1 - p_max)`.
         p_max = probas.max(axis=1)
         factors = np.stack(
             [np.sqrt(p_max) * (1 - p_max), -np.sqrt(1 - p_max) * p_max],
@@ -39,8 +53,6 @@ def _explicit_gradients(probas, V, binary):
 
 
 def _gradient_objective(probas, V, is_lbld, cand, binary, lmbda, batch_size):
-    """BAIT's objective `tr((M_S + lmbda * I)^-1 F)` with explicit
-    gradients."""
     G = _explicit_gradients(probas, V, binary)
     fisher_all = np.einsum("nri,nrj->ij", G, G) / len(G)
     n_labeled = int(is_lbld.sum())
@@ -59,8 +71,6 @@ def _gradient_objective(probas, V, is_lbld, cand, binary, lmbda, batch_size):
 
 
 def _kfac_objective(probas, V, is_lbld, cand, lmbda, batch_size):
-    """BAIT's Kronecker-factored objective `tr(A_S^-1 A) * tr(B_S^-1 B)`
-    with explicit per-sample factors."""
     A = np.array([np.diag(p) - np.outer(p, p) for p in probas])
     B = np.array([np.outer(v, v) for v in V])
     n_labeled = int(is_lbld.sum())
@@ -80,25 +90,24 @@ def _kfac_objective(probas, V, is_lbld, cand, lmbda, batch_size):
 
 
 def _brute_force_bait(objective, n_cand, batch_size):
-    """Greedy forward selection and backward pruning with explicit
-    objectives."""
-    selected, first_decreases = [], None
+    selected, utilities = [], {}
     for _ in range(min(2 * batch_size, n_cand)):
         current = objective(selected)
         decreases = np.full(n_cand, -np.inf)
         for i in set(range(n_cand)) - set(selected):
             decreases[i] = current - objective(selected + [i])
-        if first_decreases is None:
-            first_decreases = decreases
         selected.append(int(np.argmax(decreases)))
-    forward = list(selected)
+        utilities[selected[-1]] = decreases
     while len(selected) > batch_size:
         objectives = [
             objective(selected[:pos] + selected[pos + 1 :])
             for pos in range(len(selected))
         ]
         del selected[int(np.argmin(objectives))]
-    return selected, forward, first_decreases
+    utilities = np.array([utilities[i] for i in selected])
+    for k in range(batch_size):
+        utilities[k, selected[:k]] = np.nan
+    return selected, utilities
 
 
 class TestBait(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
@@ -158,7 +167,7 @@ class TestBait(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
         ]
         self._test_param("init", "lmbda", test_cases)
 
-    def test_init_param_fisher_approximation(self, test_cases=None):
+    def test_init_param_method(self, test_cases=None):
         test_cases = [] if test_cases is None else test_cases
         test_cases += [
             (1, TypeError),
@@ -169,7 +178,7 @@ class TestBait(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
             ("binary", None),
             ("kfac", None),
         ]
-        self._test_param("init", "fisher_approximation", test_cases)
+        self._test_param("init", "method", test_cases)
 
     def test_init_param_clf_embedding_flag_name(self, test_cases=None):
         test_cases = [] if test_cases is None else test_cases
@@ -189,7 +198,7 @@ class TestBait(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
             test_cases=test_cases,
         )
 
-    def _blobs(self, n_labeled=6, random_state=0):
+    def _blobs(self, n_labeled=6, random_state=0, clf_class=SklearnClassifier):
         X, y_true = make_blobs(
             n_samples=24,
             n_features=2,
@@ -199,77 +208,78 @@ class TestBait(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
         )
         y = np.full(len(X), MISSING_LABEL)
         y[:n_labeled] = y_true[:n_labeled]
-        clf = SklearnClassifier(
+        clf = clf_class(
             LogisticRegression(), classes=[0, 1, 2], random_state=0
         )
         return X, y, clf.fit(X, y)
 
+    def _test_query(self, method, n_labeled, batch_size, lmbda):
+        X, y, clf = self._blobs(
+            n_labeled=n_labeled,
+            random_state=227,
+            clf_class=_EmbeddingClassifier,
+        )
+        probas, V = clf.predict_proba(X, return_embeddings=True)
+        is_lbld = ~np.isnan(y)
+        cand = np.flatnonzero(~is_lbld)
+        if method == "kfac":
+            objective = _kfac_objective(
+                probas, V, is_lbld, cand, lmbda, batch_size
+            )
+        else:
+            objective = _gradient_objective(
+                probas,
+                V,
+                is_lbld,
+                cand,
+                method == "binary",
+                lmbda,
+                batch_size,
+            )
+        selected, expected_utilities = _brute_force_bait(
+            objective, len(cand), batch_size
+        )
+        qs = Bait(
+            lmbda=lmbda,
+            method=method,
+            clf_embedding_flag_name="return_embeddings",
+            random_state=0,
+        )
+        query_indices, utilities = qs.query(
+            X,
+            y,
+            clf,
+            fit_clf=False,
+            batch_size=batch_size,
+            return_utilities=True,
+        )
+        np.testing.assert_array_equal(query_indices, cand[selected])
+        self.assertEqual(utilities.shape, (batch_size, len(X)))
+        self.assertTrue(np.isnan(utilities[:, is_lbld]).all())
+        np.testing.assert_allclose(
+            utilities[:, cand], expected_utilities, rtol=1e-6
+        )
+
     def test_query(self):
-        # The selections and the utilities of the first forward step match
-        # a brute-force implementation with explicit gradients and traces.
-        for approx in ["full", "binary", "kfac"]:
+        for method in ["full", "binary", "kfac"]:
             for n_labeled, batch_size, lmbda in [(6, 3, 1.0), (0, 2, 0.1)]:
-                with self.subTest(approx=approx, n_labeled=n_labeled):
-                    X, y, clf = self._blobs(n_labeled=n_labeled)
-                    probas = clf.predict_proba(X)
-                    is_lbld = ~np.isnan(y)
-                    cand = np.flatnonzero(~is_lbld)
-                    if approx == "kfac":
-                        objective = _kfac_objective(
-                            probas, X, is_lbld, cand, lmbda, batch_size
-                        )
-                    else:
-                        objective = _gradient_objective(
-                            probas,
-                            X,
-                            is_lbld,
-                            cand,
-                            approx == "binary",
-                            lmbda,
-                            batch_size,
-                        )
-                    selected, forward, decreases = _brute_force_bait(
-                        objective, len(cand), batch_size
-                    )
-                    qs = Bait(
-                        lmbda=lmbda,
-                        fisher_approximation=approx,
-                        random_state=0,
-                    )
-                    query_indices, utilities = qs.query(
-                        X,
-                        y,
-                        clf,
-                        fit_clf=False,
-                        batch_size=batch_size,
-                        return_utilities=True,
-                    )
-                    np.testing.assert_array_equal(
-                        query_indices, cand[selected]
-                    )
-                    self.assertEqual(utilities.shape, (batch_size, len(X)))
-                    self.assertTrue(np.isnan(utilities[:, is_lbld]).all())
-                    if forward[0] in selected:
-                        np.testing.assert_allclose(
-                            utilities[0, cand], decreases, rtol=1e-6
-                        )
-                    for k, idx in enumerate(query_indices):
-                        self.assertEqual(
-                            np.nanargmax(utilities[k]),
-                            idx,
-                        )
-                        self.assertTrue(
-                            np.isnan(utilities[k, query_indices[:k]]).all()
-                        )
+                for chunk_size in [2**20, 1]:
+                    with (
+                        self.subTest(
+                            method=method,
+                            n_labeled=n_labeled,
+                            chunk_size=chunk_size,
+                        ),
+                        patch("skactiveml.pool._bait._CHUNK_SIZE", chunk_size),
+                    ):
+                        self._test_query(method, n_labeled, batch_size, lmbda)
 
     def test_query_candidate_feature_matrix(self):
-        # Candidates given as a feature matrix select the same samples, whose
-        # indices then refer to the candidates.
         X, y, clf = self._blobs()
         cand = np.flatnonzero(np.isnan(y))
-        for approx in ["full", "binary", "kfac"]:
-            with self.subTest(approx=approx):
-                qs = Bait(fisher_approximation=approx, random_state=0)
+        for method in ["full", "binary", "kfac"]:
+            with self.subTest(method=method):
+                qs = Bait(method=method, random_state=0)
                 query_indices, utilities = qs.query(
                     X,
                     y,
@@ -293,27 +303,38 @@ class TestBait(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
                 np.testing.assert_allclose(utilities_mat, utilities[:, cand])
 
     def test_query_embeddings(self):
-        # Representations returned by the classifier replace `X`.
-        X = np.linspace(0, 1, 20).reshape(10, 2)
-        y = np.hstack([[0, 1], np.full(8, MISSING_LABEL)])
-        classes = [0, 1]
-        reference = Bait(random_state=0).query(
-            X, y, ParzenWindowClassifier(classes=classes), batch_size=3
-        )
-        for clf, flag in [
-            (ParzenWindowClassifierEmbedding(classes=classes), None),
-            (
-                ParzenWindowClassifierEmbedding(classes=classes),
-                "return_embeddings",
-            ),
-            (
-                ParzenWindowClassifierEmbedding(classes=classes),
-                {"return_embeddings": True},
-            ),
-            (ParzenWindowClassifierTuple(classes=classes), None),
+        def query(clf_class, flag):
+            X, y, clf = self._blobs(clf_class=clf_class)
+            return Bait(clf_embedding_flag_name=flag, random_state=0).query(
+                X,
+                y,
+                clf,
+                fit_clf=False,
+                batch_size=3,
+                return_utilities=True,
+            )[1]
+
+        utilities_X = query(SklearnClassifier, None)
+        utilities_V = query(_EmbeddingClassifier, "return_embeddings")
+        self.assertFalse(np.allclose(utilities_X[0], utilities_V[0]))
+        for clf_class, flag, expected in [
+            (_EmbeddingClassifier, None, utilities_X),
+            (_EmbeddingClassifier, {"return_embeddings": True}, utilities_V),
+            (_TupleClassifier, None, utilities_V),
         ]:
-            with self.subTest(clf=type(clf).__name__, flag=flag):
-                query_indices = Bait(
-                    clf_embedding_flag_name=flag, random_state=0
-                ).query(X, y, clf, batch_size=3)
-                np.testing.assert_array_equal(query_indices, reference)
+            with self.subTest(clf=clf_class.__name__, flag=flag):
+                np.testing.assert_array_equal(query(clf_class, flag), expected)
+
+    def test_query_nan_embeddings(self):
+        X, y, clf = self._blobs(clf_class=_NanEmbeddingClassifier)
+        for method in ["full", "binary", "kfac"]:
+            with self.subTest(method=method):
+                self.assertRaisesRegex(
+                    ValueError,
+                    "contains NaN",
+                    Bait(method=method).query,
+                    X,
+                    y,
+                    clf,
+                    fit_clf=False,
+                )

@@ -5,6 +5,7 @@ Information maTrices (BAIT).
 
 import numpy as np
 from scipy.linalg import cho_factor, lapack
+from sklearn.utils import check_array
 from threadpoolctl import threadpool_limits
 
 from ..base import SingleAnnotatorPoolQueryStrategy, SkactivemlClassifier
@@ -22,69 +23,59 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
     """Batch Active learning via Information maTrices (BAIT)
 
     This class implements BAIT [1]_, which selects the batch whose Fisher
-    information best represents the Fisher information of all samples. With
-    the Fisher information `M_S` of the labeled samples and the batch `S` and
-    the Fisher information `F` of all samples, BAIT minimizes
-    `tr((M_S + lmbda * I)^-1 F)`. As in the original implementation, it
+    information, together with that of the labeled samples, best represents
+    the Fisher information of all samples in `X`. With the Fisher information
+    `M_S` of the labeled samples and the batch `S` and the Fisher information
+    `F` of all samples in `X`, BAIT minimizes `tr((M_S + lmbda * I)^-1 F)`. It
     greedily adds `2 * batch_size` samples (forward selection) and then
     greedily removes `batch_size` of them again (backward pruning).
 
     BAIT uses the Fisher information with respect to the last linear layer
     of a softmax classifier, whose inputs are the (learned) sample
-    representations `v`. The Fisher information of a sample is the expected
-    outer product of the log-likelihood gradients `(e_y - p) ⊗ v`, where `p`
-    are the predicted class-membership probabilities, `e_y` is the one-hot
-    vector of label `y`, and the expectation is over `y ~ p`. The Fisher
-    information matrices therefore have `(n_classes * n_features)^2`
-    entries, and computing them costs
-    `O(n_samples * n_classes^2 * n_features^2)` operations. This
-    implementation keeps two such matrices in memory, i.e., about 24 GB for
-    100 classes and 384 features. It never forms the per-sample gradients or
-    Fisher information matrices. Instead, it keeps two matrices of shape
-    `(n_classes, n_classes)` per candidate and updates them with low-rank
-    updates via the Woodbury identity in each greedy step.
+    representations `v_i`. With the predicted class-membership probabilities
+    `p_i`, the Fisher information of a sample is `kron(A_i, v_i v_i^T)` with
+    `A_i = diag(p_i) - p_i p_i^T`. `F` is its mean over all samples in `X`, and
+    `M_S` is its sum with the weight `1 / (n_labeled + batch_size)` for each
+    labeled sample and `batch_size / (n_labeled + batch_size)` for each sample
+    of the batch. As in the original code, a sample of the batch thus counts
+    `batch_size` times as much as a labeled sample. Algorithm 1 of [1]_
+    instead uses the mean over the labeled samples and adds each sample of the
+    batch with weight 1.
 
-    With `fisher_approximation="binary"`, BAIT uses the binary approximation
-    of [2]_, which replaces the categorical likelihood by a Bernoulli
-    likelihood of the most probable class. The per-sample Fisher
-    information becomes `p_max * (1 - p_max) * v v^T`, where `p_max` is the
-    largest predicted probability. The Fisher information matrices then have
-    `n_features^2` entries, independent of the number of classes, and each
-    candidate needs only two scalars.
+    With `method="binary"`, BAIT uses the binary approximation of [2]_, which
+    replaces the categorical likelihood by a Bernoulli likelihood of the most
+    probable class. The Fisher information of a sample becomes
+    `p_max * (1 - p_max) * v_i v_i^T`, where `p_max` is the largest predicted
+    probability.
 
-    With `fisher_approximation="kfac"`, BAIT approximates the Fisher
-    information by the Kronecker product of two factors, as K-FAC [3]_ does:
-    the class factor `A`, a weighted sum or mean of
-    `A_i = diag(p_i) - p_i p_i^T`, and the representation factor `B`, the
-    same sum or mean of `v_i v_i^T`. Since
-    `tr(kron(A_S, B_S)^-1 kron(A, B)) = tr(A_S^-1 A) * tr(B_S^-1 B)`, BAIT
-    then minimizes this product, where `A` and `B` are the means over all
-    samples and `A_S` and `B_S` the factors of the labeled samples and the
-    batch, each with `lmbda * I` added. The factors have `n_classes^2` and
-    `n_features^2` entries, and each greedy step inverts one matrix of shape
-    `(n_classes, n_classes)` per candidate. The authors of [2]_ developed
-    this variant as a further approximation of BAIT, but neither [1]_ nor
-    [2]_ describes it. It separates the uncertainty `A_i` of a sample from
-    its representation `v_i`: a confidently predicted sample still decreases
-    `tr(B_S^-1 B)`, whereas it hardly changes the Fisher information of the
-    other variants.
+    With `method="kfac"`, BAIT approximates the Fisher information by the
+    Kronecker product of two factors, as K-FAC [3]_ does: the class factor
+    `A`, i.e., the mean of `A_i`, and the representation factor `B`, i.e., the
+    mean of `v_i v_i^T`. The factors `A_S` and `B_S` of the labeled samples and
+    the batch are the sums of `A_i` and `v_i v_i^T` with the weights of `M_S`.
+    BAIT then minimizes
+    `tr((A_S + lmbda * I)^-1 A) * tr((B_S + lmbda * I)^-1 B)`. The authors of
+    [2]_ developed this variant as a further approximation of BAIT, but
+    neither [1]_ nor [2]_ describes it.
 
     Parameters
     ----------
-    lmbda : float, default=1.0
-        Positive regularization added to the Fisher information of the
-        labeled samples and the batch before inverting it.
-    fisher_approximation : {"full", "binary", "kfac"}, default="full"
+    lmbda : float > 0, default=1.0
+        Regularization added to the diagonal of the Fisher information of the
+        labeled samples and the batch. `method="kfac"` adds it to both
+        factors.
+    method : {"full", "binary", "kfac"}, default="full"
         Fisher information that BAIT uses:
 
         - `"full"`: the Fisher information with the expectation over all
-          classes, as in [1]_,
-        - `"binary"`: the binary approximation of [2]_,
-        - `"kfac"`: the Kronecker-factored approximation described above,
-          which extends [2]_.
-
-        The approximations need less memory and computation, especially for
-        many classes.
+          classes, as in [1]_. It needs more than
+          `16 * (n_classes * n_features)^2` bytes of memory, i.e., 24 GB for
+          100 classes and 384 features, and a query can then take hours.
+        - `"binary"`: the binary approximation of [2]_. Its cost does not
+          depend on the number of classes.
+        - `"kfac"`: the Kronecker-factored approximation described above. It
+          needs much less memory than `"full"`, but a query can still take
+          minutes for 100 classes.
     clf_embedding_flag_name : dict or str or None, default=None
         Flag, which is passed to the `predict_proba` method for getting the
         (learned) sample representations.
@@ -126,13 +117,13 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
     def __init__(
         self,
         lmbda=1.0,
-        fisher_approximation="full",
+        method="full",
         clf_embedding_flag_name=None,
         missing_label=MISSING_LABEL,
         random_state=None,
     ):
         self.lmbda = lmbda
-        self.fisher_approximation = fisher_approximation
+        self.method = method
         self.clf_embedding_flag_name = clf_embedding_flag_name
         super().__init__(
             missing_label=missing_label,
@@ -178,9 +169,8 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
               candidate samples are directly given in `candidates` (not
               necessarily contained in `X`).
 
-            The Fisher information of all samples is computed over the samples
-            in `X`, and the Fisher information of the labeled samples over the
-            labeled samples in `X`.
+            Labeled candidates remain eligible and still count as labeled
+            samples.
         batch_size : int, default=1
             The number of samples to be selected in one AL cycle. If it
             exceeds the number of candidates, it is reduced to that number and
@@ -209,9 +199,11 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
             is the decrease of BAIT's objective, e.g.,
             `tr((M_S + lmbda * I)^-1 F)`, when adding it to the samples
             selected so far. Steps whose sample was removed by the
-            backward pruning are omitted. Utilities for samples that are no
-            candidates and for candidates that have already been selected in
-            an earlier step will be set to np.nan.
+            backward pruning are omitted. The utilities of candidates that
+            had been selected in an earlier step and were removed by the
+            backward pruning are `-np.inf`. Utilities for samples that are no
+            candidates and for the samples `query_indices[:k]` in
+            `utilities[k]` will be set to np.nan.
 
             - If `candidates` is `None` or of shape
               `(n_candidates,)`, the indexing refers to the samples in
@@ -251,11 +243,11 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
             min_val=0,
             min_inclusive=False,
         )
-        check_type(self.fisher_approximation, "fisher_approximation", str)
-        if self.fisher_approximation not in ["full", "binary", "kfac"]:
+        check_type(self.method, "method", str)
+        if self.method not in ["full", "binary", "kfac"]:
             raise ValueError(
-                "`fisher_approximation` must be 'full', 'binary', or 'kfac', "
-                f"got {self.fisher_approximation!r}."
+                "`method` must be 'full', 'binary', or 'kfac', "
+                f"got {self.method!r}."
             )
         predict_proba_kwargs = {}
         if self.clf_embedding_flag_name is not None:
@@ -284,15 +276,15 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
         # original implementation.
         is_lbld = is_labeled(y, missing_label=self.missing_label_)
         n_labeled = int(is_lbld.sum())
-        weight_lbld = n_labeled / (n_labeled + batch_size)
+        weight_lbld = 1 / (n_labeled + batch_size)
         weight_cand = batch_size / (n_labeled + batch_size)
-        if self.fisher_approximation == "kfac":
-            A_all, B_all = _kfac_factors(probas_X, V_X)
-            A_sel, B_sel = np.zeros_like(A_all), np.zeros_like(B_all)
-            if n_labeled > 0:
-                A_sel, B_sel = _kfac_factors(probas_X[is_lbld], V_X[is_lbld])
-            A_sel = weight_lbld * A_sel + self.lmbda * np.eye(len(A_sel))
-            B_sel = weight_lbld * B_sel + self.lmbda * np.eye(len(B_sel))
+        if self.method == "kfac":
+            A_all, B_all = _kfac_factors(probas_X, V_X, 1 / len(X))
+            A_sel, B_sel = _kfac_factors(
+                probas_X[is_lbld], V_X[is_lbld], weight_lbld
+            )
+            A_sel.flat[:: len(A_sel) + 1] += self.lmbda
+            B_sel.flat[:: len(B_sel) + 1] += self.lmbda
             selected, utilities_cand = _bait_select_kfac(
                 probas=probas_cand,
                 embeddings=V_cand,
@@ -305,27 +297,27 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
                 random_state=self.random_state_,
             )
         else:
+            if self.method == "binary":
+                # With `p = [p_max]`, `diag(p) - p p^T` is the Fisher
+                # information `p_max * (1 - p_max)` of the Bernoulli
+                # likelihood.
+                probas_X = probas_X.max(axis=1, keepdims=True)
+                probas_cand = probas_cand.max(axis=1, keepdims=True)
             # Only two matrices of the Fisher information's size are kept:
             # `fisher_all` and the inverse `cov_inv` of the regularized Fisher
             # information of the labeled samples and the selected batch.
-            binary = self.fisher_approximation == "binary"
-            fisher_all = _fisher_information(probas_X, V_X, binary)
-            if n_labeled > 0:
-                cov_inv = _fisher_information(
-                    probas_X[is_lbld], V_X[is_lbld], binary
-                )
-                cov_inv *= weight_lbld
-            else:
-                cov_inv = np.zeros_like(fisher_all)
+            fisher_all = _fisher_information(probas_X, V_X, 1 / len(X))
+            cov_inv = _fisher_information(
+                probas_X[is_lbld], V_X[is_lbld], weight_lbld
+            )
             cov_inv.flat[:: len(cov_inv) + 1] += self.lmbda
             cov_inv = _spd_inverse(cov_inv)
-            coefs_cand = _gradient_coefficients(probas_cand, binary)
-            coefs_cand *= np.sqrt(weight_cand)
             selected, utilities_cand = _bait_select(
-                coefs=coefs_cand,
+                probas=probas_cand,
                 embeddings=V_cand,
                 fisher_all=fisher_all,
                 cov_inv=cov_inv,
+                weight=weight_cand,
                 batch_size=batch_size,
                 random_state=self.random_state_,
             )
@@ -345,8 +337,8 @@ class Bait(SingleAnnotatorPoolQueryStrategy):
 
 
 # Maximum number of entries of temporary arrays, which are processed in
-# chunks to bound the memory beyond the two Fisher-sized matrices.
-_CHUNK_SIZE = 2**24
+# chunks of 8 MB to bound the memory and to fit into the CPU cache.
+_CHUNK_SIZE = 2**20
 
 
 def _predict_proba_embed(clf, X, predict_proba_kwargs):
@@ -356,97 +348,59 @@ def _predict_proba_embed(clf, X, predict_proba_kwargs):
     if isinstance(probas, tuple):
         probas, V = probas
     return (
-        np.asarray(probas, dtype=np.float64),
-        np.asarray(V, dtype=np.float64),
+        check_array(probas, dtype=np.float64),
+        check_array(V, dtype=np.float64),
     )
 
 
-def _gradient_coefficients(probas, binary):
-    """Computes the coefficients of the log-likelihood gradients.
-
-    The weighted gradients of sample `i` are the rows of the Kronecker
-    product `kron(B[i], v_i)` of the returned coefficients `B[i]` of shape
-    `(n_rows, n_blocks)` and the sample representation `v_i`. Their outer
-    products sum to the sample's Fisher information.
-    """
-    if binary:
-        # Bernoulli likelihood of the most probable class, whose Fisher
-        # information `p_max * (1 - p_max) * v v^T` has rank one.
-        p_max = probas.max(axis=1)
-        return np.sqrt(p_max * (1 - p_max)).reshape(-1, 1, 1)
-    # Row `k` holds the residual `e_k - p` of label `k`, weighted with the
-    # square root of its probability.
-    n_classes = probas.shape[1]
-    residuals = np.eye(n_classes)[None, :, :] - probas[:, None, :]
-    return np.sqrt(probas)[:, :, None] * residuals
-
-
-def _fisher_information(probas, V, binary):
-    """Computes the mean Fisher information `mean_i kron(A_i, v_i v_i^T)`
-    block by block, where `A_i = diag(p_i) - p_i p_i^T`, or
-    `A_i = p_max * (1 - p_max)` for `binary=True`."""
-    n_samples, n_features = V.shape
-    if binary:
-        p_max = probas.max(axis=1)
-        return (V * (p_max * (1 - p_max))[:, None]).T @ V / n_samples
-    n_classes = probas.shape[1]
-    dim = n_classes * n_features
+def _fisher_information(probas, V, weight):
+    """Computes the weighted sum `weight * sum_i kron(A_i, v_i v_i^T)` with
+    `A_i = diag(p_i) - p_i p_i^T` block by block."""
+    n_features = V.shape[1]
+    n_blocks = probas.shape[1]
+    dim = n_blocks * n_features
     fisher = np.empty((dim, dim))
-    for a in range(n_classes):
+    for a in range(n_blocks):
         rows = slice(a * n_features, (a + 1) * n_features)
-        V_a = V * (probas[:, a] / n_samples)[:, None]
-        for b in range(a, n_classes):
+        V_a = V * (weight * probas[:, a])[:, None]
+        for b in range(a, n_blocks):
             cols = slice(b * n_features, (b + 1) * n_features)
-            weights = float(a == b) - probas[:, b]
-            fisher[rows, cols] = V_a.T @ (V * weights[:, None])
+            factors = float(a == b) - probas[:, b]
+            fisher[rows, cols] = V_a.T @ (V * factors[:, None])
             fisher[cols, rows] = fisher[rows, cols].T
     return fisher
 
 
-def _kfac_factors(probas, V):
-    """Computes the means of `A_i = diag(p_i) - p_i p_i^T` and of
+def _kfac_factors(probas, V, weight):
+    """Computes the weighted sums of `A_i = diag(p_i) - p_i p_i^T` and of
     `v_i v_i^T`, i.e., the Kronecker factors of the Fisher information."""
-    A = np.diag(probas.mean(axis=0)) - probas.T @ probas / len(probas)
-    return A, V.T @ V / len(V)
+    A = weight * (np.diag(probas.sum(axis=0)) - probas.T @ probas)
+    return A, weight * (V.T @ V)
 
 
 def _spd_inverse(M):
-    """Inverts the symmetric positive definite matrix `M` with a Cholesky
-    decomposition, overwriting `M` to avoid copies of its size."""
-    # The transpose of the symmetric, C-contiguous `M` is a Fortran-contiguous
-    # view of the same matrix, which LAPACK factorizes and inverts in place.
-    factor, _ = cho_factor(
-        M.T, lower=False, overwrite_a=True, check_finite=False
-    )
-    M_inv, _ = lapack.dpotri(factor, lower=0, overwrite_c=1)
-    # `dpotri` only computes the upper triangle of the Fortran-ordered
-    # result, i.e., the lower triangle of its C-ordered transpose.
-    M_inv = M_inv.T
-    block = 1024
-    for start in range(0, len(M_inv), block):
-        stop = start + block
-        diag = M_inv[start:stop, start:stop]
-        diag[np.triu_indices(len(diag), 1)] = diag.T[
-            np.triu_indices(len(diag), 1)
-        ]
-        M_inv[start:stop, stop:] = M_inv[stop:, start:stop].T
+    """Inverts the symmetric positive definite matrix `M` in place."""
+    # `M.T` is a Fortran-contiguous view, as LAPACK needs it.
+    factor, _ = cho_factor(M.T, overwrite_a=True, check_finite=False)
+    M_inv = lapack.dpotri(factor, overwrite_c=True)[0].T
+    for i in range(len(M_inv)):
+        M_inv[i, i + 1 :] = M_inv[i + 1 :, i]
     return M_inv
 
 
 def _block_quadratic_forms(embeddings, block_rows, n_blocks):
     """Computes `Q[i, a, b] = v_i^T M[a, b] v_i` for the blocks `M[a, b]` of
     shape `(n_features, n_features)` of a symmetric matrix `M`, where
-    `block_rows(a)` returns the rows `M[a, :]` of shape
-    `(n_features, n_blocks * n_features)`."""
+    `block_rows(a)` returns the rows `M[a, a:]` of shape
+    `(n_features, (n_blocks - a) * n_features)`."""
     n_samples, n_features = embeddings.shape
     forms = np.empty((n_samples, n_blocks, n_blocks))
-    chunk = max(1, _CHUNK_SIZE // (n_blocks * n_features))
     for a in range(n_blocks):
         rows = block_rows(a)
-        for start in range(0, n_samples, chunk):
-            V = embeddings[start : start + chunk]
-            tmp = (V @ rows).reshape(len(V), n_blocks, n_features)
-            forms[start : start + chunk, a] = (tmp @ V[:, :, None])[..., 0]
+        for b in range(a, n_blocks):
+            block = rows[:, (b - a) * n_features : (b - a + 1) * n_features]
+            form = np.einsum("nd,nd->n", embeddings @ block, embeddings)
+            forms[:, a, b] = forms[:, b, a] = form
     return forms
 
 
@@ -461,7 +415,7 @@ def _block_projections(embeddings, Z):
 
 
 def _bait_select(
-    coefs, embeddings, fisher_all, cov_inv, batch_size, random_state
+    probas, embeddings, fisher_all, cov_inv, weight, batch_size, random_state
 ):
     """Greedy forward selection and backward pruning of BAIT.
 
@@ -470,72 +424,71 @@ def _bait_select(
     Woodbury identity. For each candidate, the quadratic forms
     `S_i = kron(I, v_i^T) C kron(I, v_i)` and
     `T_i = kron(I, v_i^T) C F C kron(I, v_i)` with `F = fisher_all` are
-    updated alongside, so that the trace change of a candidate with the
-    gradients `G_i = kron(B_i, v_i^T)` follows from the small matrices
-    `B_i S_i B_i^T` and `B_i T_i B_i^T`.
+    updated alongside, so that the trace change of a candidate follows from
+    `S_i`, `T_i`, and `A_i = weight * (diag(p_i) - p_i p_i^T)`.
     """
-    n_cand, n_rows, n_blocks = coefs.shape
+    n_cand, n_blocks = probas.shape
     n_features = embeddings.shape[1]
     dim = len(cov_inv)
-    eye_rows = np.eye(n_rows)
+    eye = np.eye(n_blocks)
     C = cov_inv
 
     def block_rows_C(a):
-        return C[a * n_features : (a + 1) * n_features]
+        return C[a * n_features : (a + 1) * n_features, a * n_features :]
 
     def block_rows_CFC(a):
-        return (block_rows_C(a) @ fisher_all) @ C
+        rows = C[a * n_features : (a + 1) * n_features]
+        return (rows @ fisher_all) @ C[:, a * n_features :]
 
     S = _block_quadratic_forms(embeddings, block_rows_C, n_blocks)
     T = _block_quadratic_forms(embeddings, block_rows_CFC, n_blocks)
 
+    def times_A(M, p):
+        # `M @ A` with `A = weight * (diag(p) - p p^T)` for each sample.
+        return weight * (M - M @ p[:, :, None]) * p[:, None, :]
+
+    # With several BLAS threads, small inversions can be very slow.
+    @threadpool_limits.wrap(limits=1, user_api="blas")
     def trace_changes(indices, sign):
-        # Trace decrease `tr(G C F C G^T (sign * I + G C G^T)^-1)` when
-        # adding (`sign=1`) or removing (`sign=-1`) the gradients `G` of each
-        # sample.
+        # Trace decrease `tr(T A (sign * I + S A)^-1)` when adding (`sign=1`)
+        # or removing (`sign=-1`) each sample.
         changes = np.empty(len(indices))
-        chunk = max(1, _CHUNK_SIZE // (n_rows * max(n_rows, n_blocks)))
+        chunk = max(1, _CHUNK_SIZE // n_blocks**2)
         for start in range(0, len(indices), chunk):
             idx = indices[start : start + chunk]
-            B = coefs[idx]
-            B_T = B.transpose(0, 2, 1)
-            M = B @ S[idx] @ B_T
-            N = B @ T[idx] @ B_T
-            inner = np.linalg.inv(sign * eye_rows + M)
-            changes[start : start + chunk] = np.einsum("nrs,nsr->n", N, inner)
+            p = probas[idx]
+            inner = np.linalg.inv(sign * eye + times_A(S[idx], p))
+            changes[start : start + chunk] = np.einsum(
+                "nrs,nsr->n", times_A(T[idx], p), inner
+            )
         return changes
 
     def update(idx, sign):
-        # Woodbury update when adding (`sign=1`) or removing (`sign=-1`) the
-        # gradients `G = kron(B, v^T)` of sample `idx`:
-        # `C <- C - U W U^T` with `U = C G^T = Z B^T`, `Z = C kron(I, v)`,
-        # and `W = (sign * I + G C G^T)^-1`. All updates are expressed with
-        # `W2 = B^T W B` of shape `(n_blocks, n_blocks)`.
-        B = coefs[idx]
-        v = embeddings[idx]
-        Z = (C.reshape(-1, n_features) @ v).reshape(dim, n_blocks)
-        W = np.linalg.inv(sign * eye_rows + B @ S[idx] @ B.T)
-        W2 = B.T @ W @ B
+        # Woodbury update `C <- C - Z W Z^T` when adding (`sign=1`) or
+        # removing (`sign=-1`) sample `idx`, with `Z = C kron(I, v)` and
+        # `W = A (sign * I + S A)^-1`. With `Y = C F Z - Z W Z^T F Z / 2`,
+        # `C F C` changes by `-(Z W Y^T + Y W Z^T)`.
+        p = probas[[idx]]
+        A = times_A(eye[None], p)[0]
+        W = A @ np.linalg.inv(sign * eye + times_A(S[[idx]], p)[0])
+        Z = (C.reshape(-1, n_features) @ embeddings[idx]).reshape(dim, -1)
+        ZW = Z @ W
         FZ = fisher_all @ Z
-        CFZ = C @ FZ
-        H2W2 = Z.T @ FZ @ W2
+        Y = C @ FZ - ZW @ (Z.T @ FZ) / 2
         # In-place updates of `S` and `T` in chunks of candidates.
-        chunk = max(1, _CHUNK_SIZE // (n_blocks * n_blocks))
+        chunk = max(1, _CHUNK_SIZE // n_blocks**2)
         for start in range(0, n_cand, chunk):
             sl = slice(start, start + chunk)
             P_Z = _block_projections(embeddings[sl], Z)
-            P_CFZ = _block_projections(embeddings[sl], CFZ)
-            P_ZW2 = P_Z @ W2
-            P_Z_T = P_Z.transpose(0, 2, 1)
-            S[sl] -= P_ZW2 @ P_Z_T
-            T[sl] -= P_ZW2 @ P_CFZ.transpose(0, 2, 1)
-            T[sl] -= P_CFZ @ W2 @ P_Z_T
-            T[sl] += P_ZW2 @ H2W2 @ P_Z_T
+            P_Y = _block_projections(embeddings[sl], Y)
+            P_ZW = P_Z @ W
+            S[sl] -= P_ZW @ P_Z.transpose(0, 2, 1)
+            half = P_ZW @ P_Y.transpose(0, 2, 1)
+            T[sl] -= half + half.transpose(0, 2, 1)
         # In-place update of `C` in row chunks.
-        ZW2 = Z @ W2
         chunk = max(1, _CHUNK_SIZE // dim)
         for start in range(0, dim, chunk):
-            C[start : start + chunk] -= ZW2[start : start + chunk] @ Z.T
+            C[start : start + chunk] -= ZW[start : start + chunk] @ Z.T
 
     return _greedy_selection(
         n_cand, batch_size, trace_changes, update, random_state
@@ -578,6 +531,8 @@ def _bait_select_kfac(
         outer = p[:, :, None] * p[:, None, :]
         return A_sel + sign * weight * (p[:, :, None] * eye_classes - outer)
 
+    # With several BLAS threads, small inversions can be very slow.
+    @threadpool_limits.wrap(limits=1, user_api="blas")
     def objective_changes(indices, sign):
         # Decrease of the product of the traces when adding (`sign=1`) or
         # removing (`sign=-1`) each sample.
@@ -586,9 +541,7 @@ def _bait_select_kfac(
         chunk = max(1, _CHUNK_SIZE // n_classes**2)
         for start in range(0, len(indices), chunk):
             idx = indices[start : start + chunk]
-            # Many small inversions are slower with multithreaded BLAS.
-            with threadpool_limits(limits=1, user_api="blas"):
-                A_inv = np.linalg.inv(class_factors(probas[idx], sign))
+            A_inv = np.linalg.inv(class_factors(probas[idx], sign))
             traces_A[start : start + chunk] = np.einsum(
                 "nij,ji->n", A_inv, A_all
             )
@@ -627,7 +580,7 @@ def _greedy_selection(n_cand, batch_size, changes, update, random_state):
     forward_utilities = np.full((n_forward, n_cand), np.nan)
     for step in range(n_forward):
         utilities = changes(all_indices, sign=1)
-        utilities[selected] = np.nan
+        utilities[selected] = -np.inf
         forward_utilities[step] = utilities
         idx = int(rand_argmax(utilities, random_state=random_state)[0])
         selected.append(idx)
@@ -642,4 +595,8 @@ def _greedy_selection(n_cand, batch_size, changes, update, random_state):
         del selected[pos]
         del steps[pos]
 
-    return np.asarray(selected, dtype=int), forward_utilities[steps]
+    # Only the samples that stay in the batch are marked as selected.
+    utilities = forward_utilities[steps]
+    for k in range(batch_size):
+        utilities[k, selected[:k]] = np.nan
+    return np.asarray(selected, dtype=int), utilities
