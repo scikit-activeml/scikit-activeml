@@ -72,6 +72,8 @@ try:
             fitting; otherwise a `RuntimeError` is raised.
         cost_matrix : array-like of shape (n_classes, n_classes), default=None
             Misclassification cost matrix used by `SkorchClassifier`.
+            From 1.2, `cost_matrix` follows the sorted `classes_` instead of
+            the declared order of `classes`.
         missing_label : int or float, default=MISSING_LABEL
             Value in `y` indicating an unlabeled entry. The exact convention
             is respected by downstream utilities such as :func:`is_labeled`.

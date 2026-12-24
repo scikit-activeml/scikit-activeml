@@ -4,7 +4,7 @@ from itertools import product
 from unittest.mock import patch
 
 import numpy as np
-from sklearn.utils._testing import assert_allclose
+from sklearn.base import clone
 from sklearn.utils.validation import check_array
 
 from skactiveml.base import (
@@ -802,15 +802,24 @@ class SkactivemlClassifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             clf.fit(X, y, sample_weight=np.ones((2, 1)))
 
-        clf = DummySkactivemlClassifier(
-            classes=[1, 0],
-            cost_matrix=[[0, 2], [3, 0]],
-            missing_label=-1,
-        )
-        clf.fit(X, y)
-        np.testing.assert_array_equal(
-            clf.cost_matrix_, np.array([[0, 3], [2, 0]])
-        )
+        clf = DummySkactivemlClassifier(classes=[1, 0], missing_label=-1)
+        with patch("skactiveml.base._cost_matrix_order_warned", False):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", FutureWarning)
+                clf.fit(X, y)
+                clf.set_params(cost_matrix=[[0, 1], [1, 0]])
+                clf.fit(X, y)
+                clf.set_params(classes=[0, 1], cost_matrix=[[0, 3], [2, 0]])
+                clf.fit(X, y)
+            clf.set_params(classes=[1, 0], cost_matrix=[[0, 2], [3, 0]])
+            with self.assertWarnsRegex(FutureWarning, "`cost_matrix` follows"):
+                clf.fit(X, y)
+            np.testing.assert_array_equal(
+                clf.cost_matrix_, np.array([[0, 3], [2, 0]])
+            )
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", FutureWarning)
+                clone(clf).fit(X, y)
 
     def test_public_predict_preserves_extra_probability_outputs(self):
         clf = DummySkactivemlClassifier(
@@ -1137,8 +1146,10 @@ class ClassFrequencyEstimatorTest(unittest.TestCase):
                     np.zeros((1, 1)), n_samples=20000, random_state=0
                 )
 
-                assert_allclose(P.sum(axis=-1), 1)
-                assert_allclose(P.mean(axis=0)[0], expected, atol=0.02)
+                np.testing.assert_allclose(P.sum(axis=-1), 1)
+                np.testing.assert_allclose(
+                    P.mean(axis=0)[0], expected, atol=0.02
+                )
 
     def test_multilabel_sample_proba_follows_tiny_concentrations(self):
         clf = DummyMultilabelClassFrequencyEstimator(
@@ -1152,8 +1163,10 @@ class ClassFrequencyEstimatorTest(unittest.TestCase):
 
         P = clf.sample_proba(np.zeros((1, 1)), n_samples=20000, random_state=0)
 
-        assert_allclose(P.sum(axis=-1), 1)
-        assert_allclose(P.mean(axis=0)[0][..., 1], [0.9, 0.1], atol=0.02)
+        np.testing.assert_allclose(P.sum(axis=-1), 1)
+        np.testing.assert_allclose(
+            P.mean(axis=0)[0][..., 1], [0.9, 0.1], atol=0.02
+        )
 
     def test_multilabel_sample_proba_returns_full_binary_vectors(self):
         clf = DummyMultilabelClassFrequencyEstimator(
@@ -1175,7 +1188,7 @@ class ClassFrequencyEstimatorTest(unittest.TestCase):
         P = clf.sample_proba(np.zeros((2, 1)), n_samples=3, random_state=0)
 
         self.assertEqual(P.shape, (3, 2, 2, 2))
-        assert_allclose(P.sum(axis=-1), 1)
+        np.testing.assert_allclose(P.sum(axis=-1), 1)
 
         clf.freq = np.zeros((2, 2, 2))
         clf.class_prior_ = np.zeros((2, 2))

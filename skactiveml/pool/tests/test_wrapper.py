@@ -1047,7 +1047,9 @@ class TestParallelUtilityEstimationWrapper(
         test_cases = [
             (2, None),
             (-1, None),
+            (None, None),
             (0, ValueError),
+            (1.0, TypeError),
             ("multi", TypeError),
             ([0], TypeError),
         ]

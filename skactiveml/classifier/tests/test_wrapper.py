@@ -447,7 +447,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             estimator=Perceptron(),
             missing_label="nan",
             cost_matrix=1 - np.eye(2),
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             random_state=0,
         )
         self.assertRaises(
@@ -1423,6 +1423,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             "cost matrix without probabilities": {
                 "init_params": {
                     "estimator": Perceptron(),
+                    "classes": ["paris", "tokyo"],
                     "cost_matrix": [[0, 1], [1, 0]],
                 },
                 "error": ValueError,
@@ -2705,12 +2706,23 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                 prefit = SklearnClassifier(
                     LogisticRegression().fit(X, y), **params
                 )
-                fitted = SklearnClassifier(LogisticRegression(), **params).fit(
-                    X, y
-                )
-                np.testing.assert_array_equal(
-                    prefit.cost_matrix_, [[0, 1], [10, 0]]
-                )
+                fitted = SklearnClassifier(LogisticRegression(), **params)
+                with (
+                    patch("skactiveml.base._cost_matrix_order_warned", False),
+                    self.assertWarnsRegex(
+                        FutureWarning, "`cost_matrix` follows"
+                    ),
+                ):
+                    fitted.fit(X, y)
+                with (
+                    patch("skactiveml.base._cost_matrix_order_warned", False),
+                    self.assertWarnsRegex(
+                        FutureWarning, "`cost_matrix` follows"
+                    ),
+                ):
+                    np.testing.assert_array_equal(
+                        prefit.cost_matrix_, [[0, 1], [10, 0]]
+                    )
                 np.testing.assert_array_equal(
                     prefit.cost_matrix_, fitted.cost_matrix_
                 )
@@ -3236,7 +3248,7 @@ class TestSlidingWindowClassifier(
             estimator=SklearnClassifier(Perceptron(), missing_label="nan"),
             missing_label="nan",
             cost_matrix=1 - np.eye(2),
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             random_state=0,
         )
         self.assertRaises(
@@ -3611,7 +3623,18 @@ class TestSlidingWindowClassifier(
                     clf = SlidingWindowClassifier(
                         member, classes=outer_classes, cost_matrix=costs
                     )
-                    getattr(clf, method)(X, y)
+                    with (
+                        patch(
+                            "skactiveml.base._cost_matrix_order_warned", False
+                        ),
+                        warnings.catch_warnings(record=True) as caught,
+                    ):
+                        warnings.simplefilter("always")
+                        getattr(clf, method)(X, y)
+                    self.assertEqual(
+                        [w.category for w in caught].count(FutureWarning),
+                        int(outer_classes == [2, 1]),
+                    )
                     declared = outer_classes or inner_classes or [1, 2]
                     order = np.argsort(declared)
                     canonical_costs = costs[np.ix_(order, order)]
@@ -3792,6 +3815,7 @@ if successful_skorch_torch_import:
                             "max_epochs": 1,
                             "train_split": None,
                             "verbose": 0,
+                            "torch_load_kwargs": {"weights_only": False},
                         },
                         random_state=0,
                     ).fit(X, y)
@@ -4442,6 +4466,15 @@ assert np.isfinite(estimator.predict_proba(X)).all()
             np.testing.assert_array_equal(
                 clf.cost_matrix_, 1 - np.eye(len(clf.classes_))
             )
+
+        def test_costs_follow_declared_class_order_before_fit(self):
+            init_params = deepcopy(self.init_default_params)
+            init_params.update(classes=[1, 0], cost_matrix=[[0, 1], [9, 0]])
+            clf = SkorchClassifier(**init_params)
+
+            clf.predict_proba(self.X)
+
+            np.testing.assert_array_equal(clf.cost_matrix_, [[0, 9], [1, 0]])
 
         def test_multilabel_public_fallback_preserves_predictions(self):
             init_params = deepcopy(self.init_default_params)

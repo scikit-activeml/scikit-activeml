@@ -11,7 +11,6 @@ from sklearn.datasets import make_classification, make_blobs
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.svm import LinearSVC
-from sklearn.utils._testing import assert_allclose
 
 from skactiveml import visualization
 from skactiveml.base import (
@@ -353,10 +352,10 @@ class TestFeatureSpace(unittest.TestCase):
         )
         confidence_colors[:, 3] = 0.9
         for ax in axes:
-            assert_allclose(
+            np.testing.assert_allclose(
                 ax.collections[0].get_edgecolor(), [[0.0, 0.0, 0.0, 1.0]]
             )
-            assert_allclose(
+            np.testing.assert_allclose(
                 ax.collections[1].get_edgecolor(), confidence_colors
             )
 

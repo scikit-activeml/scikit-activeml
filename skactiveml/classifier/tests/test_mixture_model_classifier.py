@@ -3,7 +3,6 @@ import unittest
 import numpy as np
 from sklearn.datasets import make_blobs
 from sklearn.mixture import BayesianGaussianMixture, GaussianMixture
-from sklearn.utils._testing import assert_allclose
 from sklearn.utils.validation import NotFittedError, check_is_fitted
 
 from skactiveml.classifier import MixtureModelClassifier
@@ -157,12 +156,14 @@ class TestMixtureModelClassifier(
                     **init_params,
                 ).fit(X, y, sample_weight=[2, np.nan, 3])
 
-                assert_allclose(
+                np.testing.assert_allclose(
                     cmm.predict_freq([[0]]),
                     [[[2, 3], [3, 2]]],
                     atol=1e-10,
                 )
-                assert_allclose(cmm.predict_proba([[0]]), [[4 / 7, 4 / 9]])
+                np.testing.assert_allclose(
+                    cmm.predict_proba([[0]]), [[4 / 7, 4 / 9]]
+                )
                 np.testing.assert_array_equal(
                     cmm.predict([[0]]), [["yes", "off"]]
                 )
@@ -192,7 +193,7 @@ class TestMixtureModelClassifier(
             sample_weight=[[2, 4], [np.nan, np.nan], [3, 5]],
         )
 
-        assert_allclose(
+        np.testing.assert_allclose(
             cmm.predict_freq([[0]]), [[[2, 3], [5, 4]]], atol=1e-10
         )
 
@@ -345,9 +346,9 @@ class TestMixtureModelClassifier(
         np.testing.assert_array_equal(["tokyo", "tokyo", "tokyo"], y)
         cmm = MixtureModelClassifier(
             mixture_model=mixture,
-            classes=["tokyo", "paris"],
+            classes=["paris", "tokyo"],
             missing_label="nan",
-            cost_matrix=[[0, 1], [10, 0]],
+            cost_matrix=[[0, 10], [1, 0]],
         )
         cmm.fit(X=self.fit_default_params["X"], y=self.fit_default_params["y"])
         y = cmm.predict(self.fit_default_params["X"])
@@ -404,4 +405,6 @@ class TestMixtureModelClassifier(
                         expected = np.tensordot(
                             np.array(similarities).T, clf.F_components_, axes=1
                         )
-                        assert_allclose(clf.predict_freq(X_query), expected)
+                        np.testing.assert_allclose(
+                            clf.predict_freq(X_query), expected
+                        )

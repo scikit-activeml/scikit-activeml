@@ -3,7 +3,7 @@ import warnings
 
 import numpy as np
 from scipy.stats import rankdata
-from sklearn.utils.validation import check_array, _is_arraylike
+from sklearn.utils.validation import check_array
 
 from ...base import (
     MultiAnnotatorPoolQueryStrategy,
@@ -271,7 +271,7 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             pref_n_annotators = n_annotators_per_sample * np.ones(
                 batch_size_sq
             )
-        elif _is_arraylike(n_annotators_per_sample):
+        elif np.ndim(n_annotators_per_sample) > 0:
             pref_n_annotators = check_array(
                 n_annotators_per_sample, ensure_2d=False, dtype=None
             )
@@ -309,7 +309,7 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             annotator_utilities = random_state.rand(
                 1, n_selectable_candidates, n_annotators
             ).repeat(batch_size_sq, axis=0)
-        elif _is_arraylike(A_perf):
+        elif np.ndim(A_perf) > 0:
             A_perf = check_array(A_perf, ensure_2d=False)
             # ensure A_perf lies in [0, 1)
             if A_perf.min() != A_perf.max():

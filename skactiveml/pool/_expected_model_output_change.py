@@ -1,5 +1,5 @@
 import numpy as np
-from sklearn.utils.validation import check_array, _check_n_features
+from sklearn.utils.validation import check_array
 from sklearn.metrics import mean_squared_error
 
 from skactiveml.base import (
@@ -9,6 +9,7 @@ from skactiveml.base import (
 from skactiveml.pool._target import _fit_and_resolve_estimator_target_spec
 from skactiveml.pool.utils import _update_reg, conditional_expect
 from skactiveml.utils import (
+    check_n_features,
     check_type,
     simple_batch,
     MISSING_LABEL,
@@ -180,7 +181,7 @@ class ExpectedModelOutputChange(SingleAnnotatorPoolQueryStrategy):
                 )
         else:
             X_eval = check_array(X_eval)
-            _check_n_features(self, X_eval, reset=False)
+            check_n_features(self, X_eval, reset=False)
         loss = mean_squared_error if self.loss is None else self.loss
         _check_callable(loss, "self.loss", n_positional_parameters=2)
 

@@ -78,6 +78,10 @@ _TARGET_SPEC_NOT_PROVIDED = object()
 
 _DEFAULT_BUDGET = 0.1
 
+# The `cost_matrix` order warning is issued once per process: query strategies
+# refit many clones of a classifier, which a flag per classifier would miss.
+_cost_matrix_order_warned = False
+
 
 def _maps_to_samples(candidates):
     """Check whether an acquisition result is indexed w.r.t. `X`.
@@ -1374,7 +1378,8 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
         Cost matrix with `cost_matrix[i,j]` indicating cost of predicting class
         `classes[j]`  for a sample of class `classes[i]`. Can be only set, if
         `classes` is not `None` and one-dimensional, which corresponds to
-        single output classification.
+        single output classification. From 1.2, `cost_matrix` follows the
+        sorted `classes_` instead of the declared order of `classes`.
     random_state : int or RandomState instance or None, default=None
         Determines random number for `predict` method. Pass an int for
         reproducible results across multiple method calls.
@@ -1472,14 +1477,49 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
         if target_spec.target_type == "multi-label":
             self.cost_matrix_ = None
         else:
-            self.cost_matrix_ = (
-                1 - np.eye(len(self.classes_))
-                if self.cost_matrix is None
-                else self.cost_matrix
+            self._set_cost_matrix()
+
+    def _set_cost_matrix(self):
+        """Set `cost_matrix_` in the order of the sorted `classes_`."""
+        self.cost_matrix_ = (
+            1 - np.eye(len(self.classes_))
+            if self.cost_matrix is None
+            else self.cost_matrix
+        )
+        self.cost_matrix_ = check_cost_matrix(
+            self.cost_matrix_, len(self.classes_)
+        )
+        if self.classes is not None:
+            self._warn_cost_matrix_order()
+            class_indices = np.argsort(
+                _as_class_vocabulary_array(self.classes)
             )
-            self.cost_matrix_ = check_cost_matrix(
-                self.cost_matrix_, len(self.classes_)
+            self.cost_matrix_ = self.cost_matrix_[class_indices]
+            self.cost_matrix_ = self.cost_matrix_[:, class_indices]
+
+    def _warn_cost_matrix_order(self):
+        """Warn once if sorting `classes` changes the given `cost_matrix`."""
+        global _cost_matrix_order_warned
+        if (
+            _cost_matrix_order_warned
+            or self.cost_matrix is None
+            or self.classes is None
+        ):
+            return
+        order = np.argsort(_as_class_vocabulary_array(self.classes))
+        cost_matrix = np.asarray(self.cost_matrix)
+        if not np.array_equal(cost_matrix[np.ix_(order, order)], cost_matrix):
+            warnings.warn(
+                "`cost_matrix` follows the declared order of `classes`. "
+                "From 1.2, it follows the sorted `classes_`, like "
+                "`class_prior`. To keep its meaning and silence this "
+                "warning, declare `classes` in sorted order and reorder "
+                "`cost_matrix` to match: "
+                "`np.asarray(cost_matrix)[np.ix_(order, order)]` with "
+                "`order = np.argsort(classes)`.",
+                FutureWarning,
             )
+            _cost_matrix_order_warned = True
 
     def _class_label_dtype(self):
         """Return the dtype the declared class labels are described by.
@@ -1706,20 +1746,7 @@ class SkactivemlClassifier(ClassifierMixin, BaseEstimator, ABC):
         if target_spec.target_type == "multi-label":
             self.cost_matrix_ = None
         else:
-            self.cost_matrix_ = (
-                1 - np.eye(len(self.classes_))
-                if self.cost_matrix is None
-                else self.cost_matrix
-            )
-            self.cost_matrix_ = check_cost_matrix(
-                self.cost_matrix_, len(self.classes_)
-            )
-            if self.classes is not None:
-                class_indices = np.argsort(
-                    _as_class_vocabulary_array(self.classes)
-                )
-                self.cost_matrix_ = self.cost_matrix_[class_indices]
-                self.cost_matrix_ = self.cost_matrix_[:, class_indices]
+            self._set_cost_matrix()
 
         self.target_spec_ = target_spec
 
@@ -1745,7 +1772,8 @@ class ClassFrequencyEstimator(SkactivemlClassifier):
     cost_matrix : array-like of shape (n_classes, n_classes)
         Cost matrix with `cost_matrix[i,j]` indicating cost of predicting class
         `classes[j]`  for a sample of class `classes[i]`. Can be only set, if
-        classes is not `None`.
+        classes is not `None`. From 1.2, `cost_matrix` follows the sorted
+        `classes_` instead of the declared order of `classes`.
     class_prior : float or array-like of shape (n_classes,) or \
             (n_outputs, 2), default=0
         Prior observations of the class frequency estimates. If `class_prior`

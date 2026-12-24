@@ -3,6 +3,8 @@
 The classifier passed to `query` determines the target specification.
 """
 
+import warnings
+
 import numpy as np
 from sklearn.base import clone
 
@@ -120,5 +122,16 @@ def _fit_and_resolve_clf_target_spec(
             clf = clf.fit(X, y)
         else:
             clf = clf.fit(X, y, sample_weight)
+    elif y is not None and np.ndim(y) == 0:
+        # A stream loop queries once per sample, so each strategy warns once.
+        if not getattr(strategy, "_single_label_warned", False):
+            strategy._single_label_warned = True
+            warnings.warn(
+                "A single label as `y` is ignored if `fit_clf=False` and "
+                "will raise an error in 1.2. Pass the training labels or "
+                "omit `y`.",
+                FutureWarning,
+            )
+        y = None
     target_spec = _resolve_clf_target_spec(strategy, clf, y)
     return clf, target_spec

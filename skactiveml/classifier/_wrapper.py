@@ -431,6 +431,8 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         Cost matrix with `cost_matrix[i,j]` indicating cost of predicting class
         `classes[j]` for a sample of class `classes[i]`. Can be only set, if
         `classes` is not `None` and in the case of single output problems.
+        From 1.2, `cost_matrix` follows the sorted `classes_` instead of the
+        declared order of `classes`.
     random_state : int or RandomState instance or None, default=None
         Determines random number for `predict` method. Pass an int for
         reproducible results across multiple method calls.
@@ -1131,6 +1133,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 else self.cost_matrix
             )
             if self.classes is not None:
+                self._warn_cost_matrix_order()
                 class_indices = np.argsort(
                     _as_class_vocabulary_array(self.classes)
                 )
@@ -1623,7 +1626,9 @@ class SlidingWindowClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         `classes[j]` for a sample of class `classes[i]`. Can be only set, if
         `classes` is not none. If both the wrapper and `estimator` specify a
         cost matrix, their costs must agree for each pair of class labels,
-        even if their declared class orders differ.
+        even if their declared class orders differ. From 1.2, `cost_matrix`
+        follows the sorted `classes_` instead of the declared order of
+        `classes`.
     window_size : int, default=None,
         Value to represent the estimator sliding window size for X, y and
         sample weight. If `None` the window is unrestricted in its size.
@@ -1814,14 +1819,15 @@ class SlidingWindowClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             self.cost_matrix is not None
             and self.estimator_.cost_matrix is None
         ):
-            # The member may declare the same vocabulary in a different order.
-            class_indices = [
-                list(self.classes).index(c) for c in self.estimator_.classes
-            ]
+            # The member gets sorted classes, so that only this wrapper warns
+            # about the declared order of `classes`.
+            classes = self.target_spec_.classes
+            class_indices = [list(self.classes).index(c) for c in classes]
             self.estimator_.set_params(
+                classes=classes,
                 cost_matrix=np.asarray(self.cost_matrix)[
                     np.ix_(class_indices, class_indices)
-                ]
+                ],
             )
         if has_fit_parameter(self.estimator, "sample_weight"):
             fit_kwargs["sample_weight"] = sample_weight_train
@@ -1938,6 +1944,7 @@ class SlidingWindowClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         check_classifier_params(
             self.classes, self.missing_label, self.cost_matrix
         )
+        self._warn_cost_matrix_order()
 
         if (
             self.cost_matrix is not None
@@ -2228,7 +2235,8 @@ if successful_skorch_torch_import:
             Cost matrix with `cost_matrix[i, j]` indicating the cost of
             predicting class `classes[j]` for a sample of class
             `classes[i]`. Can only be set if `classes` is not `None` and for
-            single output problems.
+            single output problems. From 1.2, `cost_matrix` follows the sorted
+            `classes_` instead of the declared order of `classes`.
         random_state : int or RandomState instance or None, default=None
             Determines random number generation for methods that rely on
             randomness (e.g. `predict` for stochastic models). Pass an int for
@@ -2798,7 +2806,8 @@ if successful_capymoa_import:
         cost_matrix : array-like of shape (n_classes, n_classes)
             Cost matrix with `cost_matrix[i,j]` indicating cost of predicting
             class `classes[j]` for a sample of class `classes[i]`. Can be only
-            set, if `classes` is not `None`.
+            set, if `classes` is not `None`. From 1.2, `cost_matrix` follows
+            the sorted `classes_` instead of the declared order of `classes`.
         random_state : int or RandomState instance or None, default=None
             Determines random number for `predict` method. Pass an int for
             reproducible results across multiple method calls.
@@ -3125,7 +3134,8 @@ if successful_river_import:
         cost_matrix : array-like of shape (n_classes, n_classes)
             Cost matrix with `cost_matrix[i,j]` indicating cost of predicting
             class `classes[j]` for a sample of class `classes[i]`. Can be only
-            set, if `classes` is not `None`.
+            set, if `classes` is not `None`. From 1.2, `cost_matrix` follows
+            the sorted `classes_` instead of the declared order of `classes`.
         random_state : int or RandomState instance or None, default=None
             Determines random number for `predict` method. Pass an int for
             reproducible results across multiple method calls.
