@@ -470,8 +470,11 @@ class ParallelUtilityEstimationWrapper(_TargetPreservingWrapper):
 
     This class implements a wrapper for single-annotator pool-based strategies
     such that utilities for candidates can be calculated in parallel. The main
-    assumption for this is that the utility computations are independent from
-    another. Therefore, only `batch_size=1` is supported.
+    assumption for this is that the utility computations are independent of one
+    another. Therefore, only `batch_size=1` is supported, and strategies whose
+    utility of a candidate depends on the other candidates are not suitable,
+    e.g., `Badge`, `Clue`, `Falcun`, `FourDs`, `MaxHerding`, `TypiClust`, and
+    `UHerding`.
 
     Each row of a two-dimensional `y` is one sample, so it must be either
     fully labeled or fully unlabeled.

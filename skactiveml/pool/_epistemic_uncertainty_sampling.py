@@ -43,8 +43,10 @@ class EpistemicUncertaintySampling(SingleAnnotatorPoolQueryStrategy):
     Parameters
     ----------
     precompute : boolean, default=False
-        Whether the epistemic uncertainty should be precomputed.
-        Only for ParzenWindowClassifier relevant.
+        Whether to approximate the scores for a `ParzenWindowClassifier` with
+        a table. The table holds the exact scores for integer kernel frequency
+        estimates, is interpolated between them, and is reused by later
+        queries. Has no effect for other classifiers.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or np.random.RandomState, default=None

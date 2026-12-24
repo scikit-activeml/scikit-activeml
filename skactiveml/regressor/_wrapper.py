@@ -141,15 +141,14 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or RandomState instance or None, default=None
-        Determines random number for `predict` method. Pass an int for
-        reproducible results across multiple method calls.
+        Currently unused. Set the `random_state` of the `estimator` for
+        reproducible results.
 
     Attributes
     ----------
     target_spec_ : skactiveml.utils.TargetSpec
         Immutable target specification established by a successful fit. Its
-        `target_type` is `"single-output"` and its `classes` field is `None`
-        for supported version 1.1 execution.
+        `target_type` is `"single-output"` and its `classes` field is `None`.
 
     Notes
     -----
@@ -572,8 +571,8 @@ class SklearnNormalRegressor(ProbabilisticRegressor, SklearnRegressor):
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
     random_state : int or RandomState instance or None, default=None
-        Determines random number for `predict` method. Pass an int for
-        reproducible results across multiple method calls.
+        Currently unused. Set the `random_state` of the `estimator` for
+        reproducible results.
     """
 
     def __init__(
@@ -792,8 +791,8 @@ if successful_skorch_torch_import:
         missing_label : scalar or string or np.nan or None, default=np.nan
             Value to represent a missing label.
         random_state : int or RandomState instance or None, default=None
-            Determines random number for 'predict' method. Pass an int for
-            reproducible results across multiple method calls.
+            Currently unused. Set the seed of PyTorch for reproducible
+            results.
 
         References
         ----------

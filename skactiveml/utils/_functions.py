@@ -89,9 +89,9 @@ def match_signature(wrapped_obj_name, func_name):
 
         Parameters
         ----------
-        fn: MethodType
+        fn : MethodType
             The method that should be wrapped.
-        wrapped_obj_name: str
+        wrapped_obj_name : str
             The name of the wrapped object within the wrapper class.
         func_name : str
             The method name of the function that should be wrapped.

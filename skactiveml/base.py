@@ -1332,7 +1332,7 @@ class SingleAnnotatorStreamQueryStrategy(QueryStrategy):
 
         Parameters
         ----------
-        candidates: array-like of shape (n_candidates, n_features)
+        candidates : array-like of shape (n_candidates, n_features)
             The samples which may be queried. Sparse matrices are accepted
             only if they are supported by the base query strategy.
         return_utilities : bool,
@@ -2116,8 +2116,8 @@ class SkactivemlRegressor(RegressorMixin, BaseEstimator, ABC):
     missing_label : scalar, string, np.nan, or None, default=np.nan
         Value to represent a missing label.
     random_state : int, RandomState or None, default=None
-        Determines random number for `fit` and `predict` method. Pass an int
-        for reproducible results across multiple method calls.
+        Random state for subclasses. The regressors in `skactiveml.regressor`
+        currently do not use it.
 
     Attributes
     ----------

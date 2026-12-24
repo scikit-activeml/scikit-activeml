@@ -332,7 +332,7 @@ class StreamDensityBasedAL(SingleAnnotatorStreamQueryStrategy):
 
         Parameters
         ----------
-        candidates: array-like of shape (n_candidates, n_features)
+        candidates : array-like of shape (n_candidates, n_features)
             The samples which may be queried. Sparse matrices are accepted
             only if they are supported by the base query strategy.
 
@@ -776,7 +776,7 @@ class CognitiveDualQueryStrategy(SingleAnnotatorStreamQueryStrategy):
 
         Parameters
         ----------
-        candidates: array-like of shape (n_candidates, n_features)
+        candidates : array-like of shape (n_candidates, n_features)
             The samples which may be queried. Sparse matrices are accepted
             only if they are supported by the base query strategy.
 

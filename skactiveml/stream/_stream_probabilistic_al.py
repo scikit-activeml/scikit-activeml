@@ -276,7 +276,7 @@ class StreamProbabilisticAL(SingleAnnotatorStreamQueryStrategy):
         fit_clf : bool, default=False
             Defines whether the classifier should be fitted on `X`, `y`, and
             `sample_weight`.
-        utility_weight: array-like of shape (n_candidates,)
+        utility_weight : array-like of shape (n_candidates,)
             Densities for each sample in `candidates`.
         return_utilities : bool, default=False
             If `True`, also return the utilities based on the query strategy.
@@ -358,7 +358,7 @@ class StreamProbabilisticAL(SingleAnnotatorStreamQueryStrategy):
                 (n_candidates, n_features)
             The samples which may be queried. Sparse matrices are accepted
             only if they are supported by the base query strategy.
-        utility_weight: array-like of shape (n_candidates,)
+        utility_weight : array-like of shape (n_candidates,)
             Densities for each sample in `candidates`.
 
         Returns

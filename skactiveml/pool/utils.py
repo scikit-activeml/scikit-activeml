@@ -698,11 +698,11 @@ def _cross_entropy(
     ----------
     X_eval : array-like of shape (n_samples, n_features)
         The samples where the cross entropy should be evaluated.
-    true_reg: ProbabilisticRegressor
+    true_reg : ProbabilisticRegressor
         True distribution of the cross entropy.
-    other_reg: ProbabilisticRegressor
+    other_reg : ProbabilisticRegressor
         Evaluated distribution of the cross entropy.
-    integration_dict: dict, optional default = None
+    integration_dict : dict, optional default = None
         Dictionary for integration arguments, i.e. `integration method` etc.
         For details see method `conditional_expect`.
     random_state : int | np.random.RandomState, optional

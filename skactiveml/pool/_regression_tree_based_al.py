@@ -426,7 +426,7 @@ def _calc_acquisitions_per_leaf(
         indicated by `self.missing_label`).
     missing_label : scalar or string or np.nan or None
         Value to represent a missing label.
-    reg: SkactivemlRegressor
+    reg : SkactivemlRegressor
         Fitted regressor to predict the data.
     batch_size : int, default=1
         The number of samples to be selected in one AL cycle.
