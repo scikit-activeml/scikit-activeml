@@ -26,7 +26,7 @@ authors:
 - family-names: "Sick"
   given-names: "Bernhard"
 title: "scikit-activeml"
-version: 1.0.1
+version: 1.1.0
 url: "https://github.com/scikit-activeml/scikit-activeml"
 preferred-citation:
   type: article
