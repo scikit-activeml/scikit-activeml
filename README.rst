@@ -40,8 +40,8 @@ supports deep learning with PyTorch via
 
 - **Over 60 query strategies** for pool-based and stream-based active
   learning, from uncertainty sampling to BADGE.
-- **Many learning tasks**: classification and regression, single-output and
-  multi-label, with labels from one or multiple annotators.
+- **Many learning settings**: classification and regression, multi-label
+  classification, and classification with labels from multiple annotators.
 - **scikit-learn interface**: use scikit-learn classifiers and regressors,
   and mark unlabeled samples as missing labels in ``y``.
 - **Deep active learning**: train PyTorch modules via skorch and query with
@@ -361,7 +361,8 @@ PyTorch.
 💾 User Installation
 --------------------
 We recommend installing scikit-activeml with the optional dependencies, which
-include skorch for **deep active learning**:
+include skorch for **deep active learning** as well as River and CapyMOA for
+**stream-based active learning**:
 
 .. code-block:: bash
 
@@ -371,6 +372,7 @@ The deep learning support expects PyTorch in your environment. Since the
 right PyTorch build depends on your hardware and CUDA setup, scikit-activeml
 does **not** install PyTorch. Install it by following the
 `PyTorch instructions of skorch <https://github.com/skorch-dev/skorch?tab=readme-ov-file#pytorch>`__.
+CapyMOA needs a Java runtime, but only if you use its classifiers.
 Version constraints are kept flexible so that scikit-activeml fits into
 existing environments.
 
