@@ -28,8 +28,8 @@ class MaxHerding(SingleAnnotatorPoolQueryStrategy):
     ----------
     normalize_samples : bool, default=True
         Flag whether to normalize the samples to have unit length.
-    metric : str or callable, default=None
-        The metric must be None or a valid kernel as defined by the function
+    metric : str or callable, default='rbf'
+        The metric must be a valid kernel as defined by the function
         `sklearn.metrics.pairwise.pairwise_kernels`.
     metric_dict : dict, default=None
         Any further parameters that should be passed directly to the kernel

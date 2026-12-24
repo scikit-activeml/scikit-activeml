@@ -1100,17 +1100,17 @@ def check_bound(
 
     Parameters
     ----------
-    bound: array-like of shape (2, ndim), default=None
+    bound : array-like of shape (2, ndim), default=None
         The given bound of shape
         [[x1_min, x2_min, ..., xndim_min], [x1_max, x2_max, ..., xndim_max]]
-    X: matrix-like of shape (n_samples, ndim), default=None
+    X : matrix-like of shape (n_samples, ndim), default=None
         `X` is the feature matrix representing samples.
-    ndim: int, default=2
+    ndim : int, default=2
         The number of dimensions.
-    epsilon: float, default=0
+    epsilon : float, default=0
         The minimal distance between the returned bound and the values of `X`,
         if `bound` is not specified.
-    bound_must_be_given: bool, default=False
+    bound_must_be_given : bool, default=False
         Whether it is allowed for the `bound` to be `None` and to be inferred
         by `X`.
 

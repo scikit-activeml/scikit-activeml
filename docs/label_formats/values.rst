@@ -38,9 +38,9 @@ Rules
    marker cannot become the class ``"nan"``. Arrays are taken as they are.
 2. **Values.** Labels and classes are strings or real numbers. Boolean values,
    integers, and floating-point values are all numbers and may be mixed.
-   Mixing strings and numbers raises a ``TypeError``, as do complex numbers,
-   bytes, datetimes, and timedeltas. Integer labels above ``2**53`` are not
-   supported, see :ref:`label-storage`.
+   Mixing strings and numbers raises a ``TypeError``. Complex numbers, bytes,
+   datetimes, and timedeltas are rejected as well. Integer labels above
+   ``2**53`` are not supported, see :ref:`label-storage`.
 3. **Vocabularies.** A class vocabulary is one-dimensional, unique, and
    finite, and it contains neither ``None`` nor the missing label. Classes are
    unique by value, so ``[0, 0.0]`` contains a duplicate.

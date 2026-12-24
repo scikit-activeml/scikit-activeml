@@ -61,9 +61,9 @@ class UncertaintySampling(SingleAnnotatorPoolQueryStrategy):
     ----------
     method : 'least_confident' or 'margin_sampling' or 'entropy' or \
             'expected_average_precision', default='least_confident'
-        The method to calculate the uncertainty. For multilabel targets
-        (`y.ndim == 2`), only `'least_confident'`, `'margin_sampling'`,
-        and `'entropy'` are supported.
+        The method to calculate the uncertainty. For resolved multi-label
+        targets, only `'least_confident'`, `'margin_sampling'`, and
+        `'entropy'` are supported.
     cost_matrix : array-like of shape (n_classes, n_classes)
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
         class `j` for a sample with the actual class `i`. Only supported for

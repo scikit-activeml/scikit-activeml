@@ -232,7 +232,7 @@ class KLDivergenceMaximization(SingleAnnotatorPoolQueryStrategy):
             The candidate samples that determine the information gain.
         mapping : array-like of shape (n_candidate_samples,) or None
             A mapping between `X_cand` and `X` if it exists.
-        reg: ProbabilisticRegressor
+        reg : ProbabilisticRegressor
             Predicts the entropy, predicts values.
         X : array-like of shape (n_samples, n_features)
             Training data set, usually complete, i.e., including the labeled
@@ -244,7 +244,7 @@ class KLDivergenceMaximization(SingleAnnotatorPoolQueryStrategy):
             Effective integration parameters for potential target values.
         integration_dict_cross_entropy : dict
             Effective integration parameters for cross entropy.
-        sample_weight: array-like of shape (n_samples,), default=None
+        sample_weight : array-like of shape (n_samples,), default=None
             Weights of training samples in `X`.
 
         Returns

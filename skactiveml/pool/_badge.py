@@ -138,7 +138,7 @@ class Badge(SingleAnnotatorPoolQueryStrategy):
         fit_clf : bool, default=True
             Defines whether the classifier `clf` should be fitted on `X`, `y`,
             and `sample_weight`.
-        sample_weight: array-like of shape (n_samples,) or \
+        sample_weight : array-like of shape (n_samples,) or \
                 (n_samples, n_outputs), default=None
             Weights of training samples in `X`. For two-dimensional `y`, one
             weight per sample is supported. Per-target weights are forwarded

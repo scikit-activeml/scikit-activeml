@@ -239,7 +239,7 @@ def _bootstrap_estimators(
         the sample count and must be at least 1. A float in (0, 1] specifies
         a fraction of the training samples, rounded up to an integer count.
         Samples are drawn with replacement.
-    sample_weight: array-like of shape (n_samples,), default=None
+    sample_weight : array-like of shape (n_samples,), default=None
         Weights of training samples in `X`.
     random_state : int or np.random.RandomState or None, default=None
         The random state to use.

@@ -437,13 +437,16 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         Determines random number for `predict` method. Pass an int for
         reproducible results across multiple method calls.
     proba_format : "auto" or "list" or "array", default="auto"
-    Output format of ``predict_proba``.
+        Output format of `predict_proba` for multi-label classification. The
+        default `"auto"` returns the array format.
 
-    - Single-output: always returns an array of shape `(n_samples, n_classes)`.
-    - Multilabel (2D targets with binary classes per output):
-        * 'list'  -> list of `(n_samples, 2)` arrays
-        * 'array' -> array of shape `(n_samples, n_outputs)` with
-          `P(y=pos_label)`
+        - If `"array"`, an array of shape `(n_samples, n_outputs)` with the
+          positive-class probabilities is returned.
+        - If `"list"`, a list with one array of shape `(n_samples, 2)` per
+          label output is returned.
+
+        Single-output classification always returns an array of shape
+        `(n_samples, n_classes)`.
     target_type : "auto" or "single-output" or "multi-label", default="auto"
         Declared target type. Single-output classification is always supported.
         Multi-label classification requires an estimator that implements
@@ -1635,8 +1638,8 @@ class SlidingWindowClassifier(SkactivemlClassifier, MetaEstimatorMixin):
     only_labeled : bool, default=False
         If `True`, unlabeled samples are discarded.
     random_state : int or RandomState instance or None, default=None
-        Determines random number for `predict` method. Pass an int for
-        reproducible results across multiple method calls.
+        Has no effect on `predict`. Set the `random_state` of the `estimator`
+        for reproducible results.
 
     Notes
     -----
@@ -2218,10 +2221,10 @@ if successful_skorch_torch_import:
             - If `False`, only labeled samples are passed to the `fit` method
               of the estimator.
             - If `True`, all samples including the unlabeled ones are passed to
-              the `fit` method of the estimator. Ensure that the `criterion`
-              is able to handle unlabeled samples marked by `missing_label`.
-              Otherwise, `missing_label` is interpreted as a regular class
-              label.
+              the `fit` method of the estimator. The `criterion` receives the
+              label -1 for unlabeled samples, whatever `missing_label` is, and
+              must ignore them, e.g., with `"criterion__ignore_index": -1` in
+              `neural_net_param_dict`.
         classes : array-like of shape (n_classes,) or a list of such \
             array-likes, default=None
             Holds the label for each class. Nested binary vocabularies, one

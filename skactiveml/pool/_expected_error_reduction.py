@@ -35,7 +35,7 @@ class ExpectedErrorReduction(SingleAnnotatorPoolQueryStrategy):
     enforce_mapping : bool
         If True, an exception is raised when no exact mapping between
         samples in `X` and samples in `candidates` can be determined.
-    cost_matrix: array-like, shape (n_classes, n_classes), default=None
+    cost_matrix : array-like, shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
         class `j` for a sample with the actual class `i`.
         Used for misclassification loss and ignored for log loss.
@@ -542,7 +542,7 @@ class MonteCarloEER(ExpectedErrorReduction):
     method : string, default='misclassification_loss'
         The optimization method. Possible values are 'misclassification_loss'
         and 'log_loss'.
-    cost_matrix: array-like of shape (n_classes, n_classes), default=None
+    cost_matrix : array-like of shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
         class `j` for a sample with the actual class `i`.
         Used for misclassification loss and ignored for log loss.
@@ -663,7 +663,7 @@ class ValueOfInformationEER(ExpectedErrorReduction):
 
     Parameters
     ----------
-    cost_matrix: array-like, shape (n_classes, n_classes), default=None
+    cost_matrix : array-like, shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
         class `j` for a sample with the actual class `i`.
         Used for misclassification loss and ignored for log loss.

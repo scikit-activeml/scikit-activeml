@@ -48,12 +48,12 @@ class CostEmbeddingAL(SingleAnnotatorPoolQueryStrategy):
 
     Parameters
     ----------
-    classes: array-like of shape (n_classes,)
+    classes : array-like of shape (n_classes,)
         List of all classes that can occur.
     base_regressor : sklearn.base.RegressorMixin, default=None
         An sklearn regression model implementing the methods `fit` and
         `predict`.
-    cost_matrix: array-like of shape (n_classes, n_classes), default=None
+    cost_matrix : array-like of shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
         class `j` for a sample with the actual class `i`.
     embed_dim : int, optional (default=None)
@@ -120,7 +120,7 @@ class CostEmbeddingAL(SingleAnnotatorPoolQueryStrategy):
         y : array-like of shape (n_samples,)
             Labels of the training data set (possibly including unlabeled ones
             indicated by `self.missing_label`).
-        sample_weight: array-like of shape (n_samples,), default=None
+        sample_weight : array-like of shape (n_samples,), default=None
             Weights of training samples in `X`.
         candidates : None or array-like of shape (n_candidates), dtype=int or \
                 array-like of shape (n_candidates, n_features), default=None
