@@ -26,7 +26,7 @@
       "from sklearn.gaussian_process.kernels import RBF, WhiteKernel"
     ],
     "init_reg" : "SklearnNormalRegressor(GaussianProcessRegressor(kernel=RBF() + WhiteKernel(), normalize_y=True, random_state=random_state), random_state=random_state)",
-    "init_qs" : "QueryByCommittee(sample_predictions_method_name='sample_y', sample_predictions_dict={'n_samples': 1000, 'random_state': random_state}, random_state=random_state)",
+    "init_qs" : "QueryByCommittee(sample_predictions_method_name='sample_y', sample_predictions_dict={'n_samples': 1000}, random_state=random_state)",
     "query_params" : "X=X, y=y, ensemble=reg"
   }
 ]
