@@ -128,10 +128,9 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
         scikit-learn regressor.
     include_unlabeled_samples : bool, default=False
         - If `False`, only labeled samples are passed to the `fit` method of
-          the `estimator`. Their labels are converted to `float64`, so that
-          the `estimator` performs its arithmetic on ordinary floating-point
-          values however `y` stores them, e.g. as integers or as an object
-          array beside `missing_label=None`.
+          the `estimator`. Labels that are no floating-point numbers, e.g.,
+          integers or an object array beside `missing_label=None`, are
+          converted to `float64`.
         - If `True`, all samples including the unlabeled ones are passed to
           the `fit` method of the `estimator`. Ensure that your `estimator`
           is able to handle unlabeled samples marked by `missing_label`.
@@ -313,7 +312,7 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
             y_train = y[is_included]
         else:
             is_included = is_lbld
-            y_train = y_observed
+            y_train = y[is_lbld] if y.dtype.kind == "f" else y_observed
         X_train = X[is_included]
         if (
             fit_function == "partial_fit"

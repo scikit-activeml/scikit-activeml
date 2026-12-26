@@ -41,6 +41,7 @@ try:
     import torch
     from torch import nn
     from skactiveml.regressor import SkorchRegressor
+    from skorch import NeuralNetRegressor
     from skorch.utils import to_numpy
     from torch.nn import HuberLoss
 
@@ -1068,6 +1069,17 @@ class TestSklearnNormalRegressor(
 
 
 if successful_skorch_torch_import:
+
+    class TestSklearnRegressorWithSkorchNet(unittest.TestCase):
+        def test_fit_with_float32_labels(self):
+            net = NeuralNetRegressor(
+                nn.Sequential(nn.Linear(1, 1), nn.Flatten(0)),
+                train_split=None,
+                verbose=0,
+            )
+            X = np.arange(8, dtype=np.float32).reshape(-1, 1)
+            reg = SklearnRegressor(net).fit(X, X[:, 0])
+            self.assertTrue(reg.is_fitted_)
 
     class TestSkorchRegressor(TemplateSkactivemlRegressor, unittest.TestCase):
         def setUp(self):
