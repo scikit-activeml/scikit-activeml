@@ -274,11 +274,11 @@ class AlfaMix(SingleAnnotatorPoolQueryStrategy):
         X_lbld, y_lbld = X[is_lbld], y[is_lbld]
         anchors = []
         if len(X_lbld) > 0:
-            for c in clf.classes_:
+            for c in target_spec.classes:
                 is_class = y_lbld == c
                 if is_class.any():
                     anchors.append(X_lbld[is_class].mean(axis=0))
-            if len(anchors) < len(clf.classes_):
+            if len(anchors) < len(target_spec.classes):
                 anchors.append(X_lbld.mean(axis=0))
 
         # Candidates whose predicted class changes for at least one anchor
@@ -373,16 +373,21 @@ def _loss_gradients(clf, X, y_star):
     """Estimates the gradients of `-log p(y_star | x)` with respect to `x` by
     central finite differences.
 
-    The step size depends on the precision of `X`, which is kept to not change
-    the inputs of `clf`. The differences are divided by the steps that are
-    actually represented in this precision.
+    The step size depends on the lower precision of `X` and
+    `clf.sample_dtype`, if available. The precision of `X` is kept to not
+    change the inputs of `clf`. The differences are divided by the steps that
+    are actually represented in this precision.
     """
     n_samples, n_features = X.shape
     rows = np.arange(n_samples)
     tiny = np.finfo(np.float64).tiny
     dtype = X.dtype if np.issubdtype(X.dtype, np.floating) else np.float64
     X = np.asarray(X, dtype=dtype)
-    step_scale = np.cbrt(np.finfo(dtype).eps)
+    eps = np.finfo(dtype).eps
+    sample_dtype = getattr(clf, "sample_dtype", None)
+    if sample_dtype is not None and np.issubdtype(sample_dtype, np.floating):
+        eps = max(eps, np.finfo(sample_dtype).eps)
+    step_scale = np.cbrt(eps)
     grads = np.empty((n_samples, n_features))
     for j in range(n_features):
         step = (step_scale * np.maximum(1.0, np.abs(X[:, j]))).astype(dtype)
