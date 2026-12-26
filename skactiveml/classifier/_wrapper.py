@@ -982,6 +982,9 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         y_train_inv = self._le.inverse_transform(
             y_train, prefer_class_dtype=True
         )
+        if y_train_inv.dtype.kind in "iu":
+            # Many losses of PyTorch accept only int64 labels.
+            y_train_inv = y_train_inv.astype(np.int64)
         sample_weight_train = (
             None if sample_weight is None else sample_weight[is_included]
         )

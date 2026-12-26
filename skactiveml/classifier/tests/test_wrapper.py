@@ -3785,6 +3785,11 @@ if successful_skorch_torch_import:
                 clf.predict_proba(self.X), np.ones((60, 1))
             )
 
+        def test_fit_with_int32_labels(self):
+            clf = SklearnClassifier(self.net, missing_label=-1)
+            clf.fit(self.X, self.y.astype(np.int32))
+            self.assertTrue(clf.is_fitted_)
+
     class TestSkorchClassifier(
         TemplateSkactivemlClassifier, unittest.TestCase
     ):
