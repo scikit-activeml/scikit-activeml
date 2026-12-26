@@ -68,7 +68,6 @@ try:
     from inspect import signature
     import river
     import river.base
-    import pandas as pd
 
     successful_river_import = True
 except ImportError:  # pragma: no cover
@@ -3359,11 +3358,7 @@ if successful_river_import:
                 if np.sum(is_included) == 0:
                     raise ValueError("There is no labeled data.")
 
-                supports_learn_many = hasattr(self.estimator_, "learn_many")
-                if supports_learn_many:
-                    params = signature(self.estimator_.learn_many).parameters
-                else:
-                    params = signature(self.estimator_.learn_one).parameters
+                params = signature(self.estimator_.learn_one).parameters
                 supports_sample_weight = "w" in params or np.any(
                     [p.kind == p.VAR_KEYWORD for p_name, p in params.items()]
                 )
@@ -3377,25 +3372,15 @@ if successful_river_import:
                 sample_weight_train = None
                 if supports_sample_weight and sample_weight is not None:
                     sample_weight_train = sample_weight[is_included]
-                if supports_learn_many:
+                # Not `learn_many`, because a pipeline offers it even if its
+                # classifier does not.
+                for idx in range(len(X_train)):
                     fit_args = {}
-                    fit_args["X"] = pd.DataFrame(
-                        self.transform_data_to_dict(X_train)
-                    )
-                    fit_args["y"] = pd.Series(y_train)
+                    fit_args["x"] = self.transform_data_to_dict(X_train[idx])
+                    fit_args["y"] = y_train[idx]
                     if sample_weight_train is not None:
-                        fit_args["w"] = pd.Series(sample_weight_train)
-                    self.estimator_.learn_many(**fit_args)
-                else:
-                    for idx in range(len(X_train)):
-                        fit_args = {}
-                        fit_args["x"] = self.transform_data_to_dict(
-                            X_train[idx]
-                        )
-                        fit_args["y"] = y_train[idx]
-                        if sample_weight_train is not None:
-                            fit_args["w"] = sample_weight_train[idx]
-                        self.estimator_.learn_one(**fit_args)
+                        fit_args["w"] = sample_weight_train[idx]
+                    self.estimator_.learn_one(**fit_args)
                 self.is_fitted_ = True
             except Exception as e:
                 if (
