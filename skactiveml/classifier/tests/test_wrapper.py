@@ -12,7 +12,7 @@ from itertools import product
 from unittest.mock import patch
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.datasets import make_blobs
+from sklearn.datasets import make_blobs, make_multilabel_classification
 from sklearn.dummy import DummyClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import (
@@ -35,8 +35,9 @@ from sklearn.utils import get_tags
 from sklearn.naive_bayes import GaussianNB, MultinomialNB
 from sklearn.neural_network import MLPClassifier
 from sklearn.multiclass import OneVsRestClassifier
-from sklearn.multioutput import MultiOutputClassifier
+from sklearn.multioutput import ClassifierChain, MultiOutputClassifier
 from sklearn.semi_supervised import LabelPropagation, SelfTrainingClassifier
+from sklearn.tree import DecisionTreeClassifier
 from sklearn.utils.validation import NotFittedError, check_is_fitted
 from sklearn.model_selection import GridSearchCV, train_test_split
 
@@ -227,6 +228,15 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
 
         def __sklearn_tags__(self):
             tags = super().__sklearn_tags__()
+            tags.classifier_tags.multi_label = True
+            return tags
+
+    class _MultiLabelTaggedMultiOutputClassifier(MultiOutputClassifier):
+        """Classifier returning one probability matrix per label output."""
+
+        def __sklearn_tags__(self):
+            tags = super().__sklearn_tags__()
+            tags.target_tags.multi_output = False
             tags.classifier_tags.multi_label = True
             return tags
 
@@ -1229,6 +1239,31 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             for proba_format in ["array", "list"]:
                 with self.subTest(estimator=name, proba_format=proba_format):
                     self._assert_multilabel_contract(estimator, proba_format)
+
+    def test_multilabel_predictions_do_not_depend_on_class_names(self):
+        X, y = make_multilabel_classification(
+            n_samples=60, n_features=4, n_classes=3, random_state=0
+        )
+        tree = DecisionTreeClassifier(max_depth=2, random_state=0)
+        for estimator in [
+            MLPClassifier((5,), max_iter=20, random_state=0),
+            OneVsRestClassifier(tree),
+            Pipeline([("chain", ClassifierChain(tree))]),
+            self._MultiLabelTaggedMultiOutputClassifier(tree),
+        ]:
+            reference = SklearnClassifier(estimator, classes=[[0, 1]] * 3)
+            reference.fit(X, y)
+            for classes in [[-1, 1], ["no", "yes"]]:
+                with self.subTest(estimator=estimator, classes=classes):
+                    clf = SklearnClassifier(
+                        estimator, classes=[classes] * 3, missing_label=None
+                    ).fit(X, np.array(classes)[y])
+                    np.testing.assert_array_equal(
+                        clf.predict_proba(X), reference.predict_proba(X)
+                    )
+                    np.testing.assert_array_equal(
+                        clf.predict(X), np.array(classes)[reference.predict(X)]
+                    )
 
     def test_one_output_multilabel_accepts_collapsed_binary_outputs(self):
         X = np.array([[-2.0], [-1.0], [1.0], [2.0]])

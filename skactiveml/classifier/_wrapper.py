@@ -12,6 +12,8 @@ import inspect
 
 import numpy as np
 from sklearn.base import MetaEstimatorMixin, is_classifier
+from sklearn.multiclass import OneVsRestClassifier
+from sklearn.multioutput import ClassifierChain
 from sklearn.pipeline import Pipeline
 from sklearn.utils import get_tags
 from sklearn.utils.validation import (
@@ -466,9 +468,12 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         `target_tags.multi_output` or `classifier_tags.multi_label`, e.g.,
         `sklearn.multioutput.MultiOutputClassifier`,
         `sklearn.multiclass.OneVsRestClassifier`, or
-        `sklearn.ensemble.RandomForestClassifier`. An explicit
-        `"multi-label"` can resolve binary per-label vocabularies from
-        observed targets when `classes` is `None`.
+        `sklearn.ensemble.RandomForestClassifier`. An estimator declaring only
+        `classifier_tags.multi_label`, e.g.,
+        `sklearn.neural_network.MLPClassifier` or
+        `sklearn.model_selection.GridSearchCV`, is trained on 0 and 1 instead
+        of the class labels. An explicit `"multi-label"` can resolve binary
+        per-label vocabularies from observed targets when `classes` is `None`.
 
     Attributes
     ----------
@@ -690,6 +695,10 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             y_pred = self._decode_class_labels(y_pred)
         elif self.is_fitted_:
             y_pred = self.estimator_.predict(X, **predict_kwargs)
+            if self._expects_indicators():
+                y_pred = self._decode_class_labels(
+                    np.asarray(y_pred).astype(np.int64)
+                )
             if self._is_multilabel_target():
                 y_pred = self._check_multilabel_predictions(
                     y_pred, n_samples=len(X)
@@ -985,6 +994,8 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         if y_train_inv.dtype.kind in "iu":
             # Many losses of PyTorch accept only int64 labels.
             y_train_inv = y_train_inv.astype(np.int64)
+        if self._expects_indicators():
+            y_train_inv = y_train
         sample_weight_train = (
             None if sample_weight is None else sample_weight[is_included]
         )
@@ -1204,6 +1215,26 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         raise TypeError(
             "The wrapped estimator's fit method must accept either `y` "
             "or `Y` as target parameter."
+        )
+
+    def _expects_indicators(self):
+        """Return whether the estimator needs 0 and 1 as multi-label classes.
+
+        Such an estimator, e.g., `MLPClassifier`, reads the labels as
+        indicators. Therefore, it is trained on them and also predicts them.
+        """
+        if not self._is_multilabel_target() or self.include_unlabeled_samples:
+            return False
+        estimator = _final_estimator(self.estimator)
+        if isinstance(estimator, ClassifierChain):
+            # A chain uses labels as features, which excludes only strings.
+            return self._class_label_dtype().kind not in "biuf"
+        if len(self.classes_) == 1:
+            # The others treat one output as single-output classification.
+            return False
+        return (
+            isinstance(estimator, OneVsRestClassifier)
+            or not get_tags(estimator).target_tags.multi_output
         )
 
     def _call_estimator_fit(
@@ -1521,10 +1552,13 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 f"{len(P)}."
             )
 
+        classes = self.classes_
+        if self._expects_indicators():
+            classes = [_INDICATOR_CLASSES] * n_outputs
         P_list = []
         for j, P_j in enumerate(P):
             P_j = np.asarray(P_j, dtype=float)
-            classes_j = np.asarray(self.classes_[j])
+            classes_j = np.asarray(classes[j])
             if P_j.ndim != 2:
                 raise ValueError(
                     f"Expected P[{j}] to be of shape "
