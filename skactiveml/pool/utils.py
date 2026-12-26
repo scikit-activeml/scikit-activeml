@@ -380,7 +380,10 @@ class IndexClassifierWrapper:
             self.clf_ = clone(self.clf)
 
         # fit classifier
-        self.clf_.fit(self.X[idx], y, sample_weight)
+        if sample_weight is None:
+            self.clf_.fit(self.X[idx], y)
+        else:
+            self.clf_.fit(self.X[idx], y, sample_weight=sample_weight)
 
         # store data for further processing
         if not self.use_partial_fit:
@@ -802,7 +805,7 @@ def _update_reg(
     if sample_weight is None:
         reg_new = clone(reg).fit(X_new, y_new)
     else:
-        reg_new = clone(reg).fit(X_new, y_new, sample_weight)
+        reg_new = clone(reg).fit(X_new, y_new, sample_weight=sample_weight)
     return reg_new
 
 

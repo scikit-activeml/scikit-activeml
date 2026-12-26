@@ -556,6 +556,22 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                 clf.fit(X[:2], [1, 1])
                 np.testing.assert_array_equal(clf._label_counts, [0, 2])
 
+    def test_fit_without_rejected_sample_weight(self):
+        X, y = np.array([[0.0], [1.0], [3.0], [4.0]]), np.array([0, 0, 1, 1])
+        pipeline = Pipeline([("clf", GaussianNB())])
+        clf = SklearnClassifier(pipeline, classes=[0, 1])
+        with patch(
+            "skactiveml.utils._functions._shown_weight_warnings", set()
+        ):
+            with self.assertWarnsRegex(UserWarning, "without `sample_weight`"):
+                clf.fit(X, y, sample_weight=np.ones(4))
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                clf.fit(X, y, sample_weight=np.ones(4))
+        np.testing.assert_array_equal(
+            clf.predict_proba(X), pipeline.fit(X, y).predict_proba(X)
+        )
+
     def test_fit_with_prefit_estimator_initializes_label_counts(self):
         X = np.arange(8, dtype=float).reshape(4, 2)
         estimator = GaussianNB().fit(X, [0, 0, 1, 1])

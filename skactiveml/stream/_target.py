@@ -121,7 +121,7 @@ def _fit_and_resolve_clf_target_spec(
         if sample_weight is None:
             clf = clf.fit(X, y)
         else:
-            clf = clf.fit(X, y, sample_weight)
+            clf = clf.fit(X, y, sample_weight=sample_weight)
     elif y is not None and np.ndim(y) == 0:
         # A stream loop queries once per sample, so each strategy warns once.
         if not getattr(strategy, "_single_label_warned", False):

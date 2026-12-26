@@ -96,6 +96,6 @@ def _fit_and_resolve_estimator_target_spec(
         if sample_weight is None:
             estimator = estimator.fit(X, y)
         else:
-            estimator = estimator.fit(X, y, sample_weight)
+            estimator = estimator.fit(X, y, sample_weight=sample_weight)
     target_spec = _resolve_estimator_target_spec(strategy, estimator, y)
     return estimator, target_spec
