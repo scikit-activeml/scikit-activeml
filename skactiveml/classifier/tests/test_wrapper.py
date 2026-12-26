@@ -129,9 +129,12 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
         self.y2 = ["tokyo", "nan", "nan", "tokyo"]
         self.y_nan = ["nan", "nan", "nan", "nan"]
 
-    class _NoTargetEstimator:
-        def fit(self, X, z):
-            return self
+    class _VariableArgumentsEstimator(GaussianNB):
+        def fit(self, *args, **kwargs):
+            return super().fit(*args, **kwargs)
+
+        def partial_fit(self, *args, **kwargs):
+            return super().partial_fit(*args, **kwargs)
 
     class _PredictProbaEstimator:
         def __init__(
@@ -555,6 +558,16 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
 
                 clf.fit(X[:2], [1, 1])
                 np.testing.assert_array_equal(clf._label_counts, [0, 2])
+
+    def test_fit_with_variable_arguments(self):
+        X, y = np.array([[0.0], [1.0], [3.0], [4.0]]), np.array([0, 0, 1, 1])
+        for fit_function in ["fit", "partial_fit"]:
+            with self.subTest(fit_function=fit_function):
+                clf = SklearnClassifier(
+                    self._VariableArgumentsEstimator(), classes=[0, 1]
+                )
+                getattr(clf, fit_function)(X, y)
+                np.testing.assert_array_equal(clf.predict(X), y)
 
     def test_fit_without_rejected_sample_weight(self):
         X, y = np.array([[0.0], [1.0], [3.0], [4.0]]), np.array([0, 0, 1, 1])
@@ -2495,9 +2508,6 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
             self.y_ml,
             {"Y": self.y_ml},
         )
-
-        estimator = self._NoTargetEstimator()
-        self.assertRaises(TypeError, clf._target_parameter_name, estimator.fit)
 
         clf = self._prefit_multilabel_clf(proba_format="array")
         clf.is_fitted_ = False

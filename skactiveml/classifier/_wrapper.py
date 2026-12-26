@@ -1212,14 +1212,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
     @staticmethod
     def _target_parameter_name(fit_method):
         fit_params = inspect.signature(fit_method).parameters
-        if "y" in fit_params:
-            return "y"
-        if "Y" in fit_params:
-            return "Y"
-        raise TypeError(
-            "The wrapped estimator's fit method must accept either `y` "
-            "or `Y` as target parameter."
-        )
+        return "Y" if "Y" in fit_params and "y" not in fit_params else "y"
 
     def _expects_indicators(self):
         """Return whether the estimator needs 0 and 1 as multi-label classes.
@@ -1251,7 +1244,11 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         call_kwargs["X"] = X
         call_kwargs[target_param] = y
 
-        if fit_function == "partial_fit" and "classes" in fit_params:
+        takes_classes = "classes" in fit_params or any(
+            param.kind == inspect.Parameter.VAR_KEYWORD
+            for param in fit_params.values()
+        )
+        if fit_function == "partial_fit" and takes_classes:
             evidence = _discover_fitted_target_evidence(self.estimator_)
             classes = self.classes_
             if not self._is_multilabel_target():
