@@ -77,6 +77,7 @@ try:
     import river.multiclass
     import river.forest
     import river.linear_model
+    import river.preprocessing
 
     successful_river_import = True
 except ImportError:
@@ -4958,8 +4959,6 @@ if successful_river_import:
                     )
                     # check case where not all classes exist
                     # 1-5 exist while there is no instance with y=0
-                    # at least predictions should be similar or the same while
-                    # predict_proba may differ when learn_many is used
                     y_train += 1
                     y_test += 1
                     for fit_func in ["fit", "partial_fit"]:
@@ -4986,15 +4985,14 @@ if successful_river_import:
                         self.assertAlmostEqual(
                             0, results["predict_proba"][:, 0].sum()
                         )
-                    if clf_name == "learn_one clf":
-                        np.testing.assert_equal(
-                            fit_results["fit"]["predict"],
-                            fit_results["partial_fit"]["predict"],
-                        )
-                        np.testing.assert_almost_equal(
-                            fit_results["fit"]["predict_proba"],
-                            fit_results["partial_fit"]["predict_proba"],
-                        )
+                    np.testing.assert_equal(
+                        fit_results["fit"]["predict"],
+                        fit_results["partial_fit"]["predict"],
+                    )
+                    np.testing.assert_almost_equal(
+                        fit_results["fit"]["predict_proba"],
+                        fit_results["partial_fit"]["predict_proba"],
+                    )
 
         def test_partial_fit_accumulates_label_counts(self):
             X = np.arange(8, dtype=float).reshape(4, 2)
@@ -5245,6 +5243,8 @@ if successful_river_import:
                 ),
                 "GaussianNB": river.naive_bayes.GaussianNB(),
                 "LR": river.linear_model.LogisticRegression(),
+                "Pipeline": river.preprocessing.StandardScaler()
+                | river.tree.HoeffdingTreeClassifier(),
             }
             for clf_name, river_clf in clfs.items():
                 n_classes = 2
@@ -5284,13 +5284,10 @@ if successful_river_import:
             y_train_pd = pd.Series(y_train)
             X_test_pd = self.prepare_river_data(X_test)
             river_clf = deepcopy(base_clf)
-            if hasattr(river_clf, "learn_many"):
-                river_clf.learn_many(X_train_pd, y_train_pd)
-            else:
-                for i in range(len(X_train)):
-                    X_train_pd_i = X_train_pd.iloc[i]
-                    y_train_pd_i = y_train_pd.iloc[i]
-                    river_clf.learn_one(X_train_pd_i, y_train_pd_i)
+            for i in range(len(X_train)):
+                X_train_pd_i = X_train_pd.iloc[i].to_dict()
+                y_train_pd_i = y_train_pd.iloc[i]
+                river_clf.learn_one(X_train_pd_i, y_train_pd_i)
             pred_proba = []
             for i, X_test_pd_i in X_test_pd.iterrows():
                 pred_proba_river = river_clf.predict_proba_one(
