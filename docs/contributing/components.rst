@@ -416,7 +416,9 @@ from :class:`~skactiveml.base.SkactivemlClassifier` and implement
   optionally ``sample_weight`` with the shape of ``y``. ``y`` has the shape
   ``(n_samples,)`` for single-output classification and
   ``(n_samples, n_outputs)`` for multi-label classification. Multi-annotator
-  classifiers expect ``(n_samples, n_annotators)``.
+  classifiers expect ``(n_samples, n_annotators)``. They set
+  ``_annotation_type = "multi-annotator"`` and declare the same annotation type
+  in their ``_target_capabilities``.
 * In ``fit``, use ``self._validate_data`` to check the standard parameters of
   ``__init__`` and ``fit``. It returns the labels encoded as class indices,
   with ``-1`` for missing labels, and sets ``classes_``, ``target_spec_``,

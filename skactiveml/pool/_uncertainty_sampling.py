@@ -66,7 +66,8 @@ class UncertaintySampling(SingleAnnotatorPoolQueryStrategy):
         `'entropy'` are supported.
     cost_matrix : array-like of shape (n_classes, n_classes)
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
-        class `j` for a sample with the actual class `i`. Only supported for
+        class `j` for a sample with the actual class `i`. `cost_matrix` follows
+        the sorted `classes_` of the classifier. Only supported for
         `least_confident` and `margin_sampling` variant.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.

@@ -601,9 +601,8 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             ones indicated by `missing_label`). For multilabel
             problems, a row `y[i]` must either contain only observed
             labels or only `missing_label` values, i.e., no mixing
-            within a row. Note that `Y` (capitalized) is only accepted if the
-            wrapped estimator exposes this parameter name in its `fit`
-            signature.
+            within a row. If the `fit` method of the `estimator` calls this
+            parameter `Y`, pass the labels by position or as `Y`.
         sample_weight : array-like of shape (n_samples,) or \
                 (n_samples, n_outputs)
             It contains the weights of the training samples' class labels.
@@ -642,9 +641,8 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             ones indicated by `missing_label`). For multilabel
             problems, a row `y[i]` must either contain only observed
             labels or only `missing_label` values, i.e., no mixing
-            within a row. Note that `Y` (capitalized) is only accepted if the
-            wrapped estimator exposes this parameter name in its
-            `partial_fit` signature.
+            within a row. If the `partial_fit` method of the `estimator` calls
+            this parameter `Y`, pass the labels by position or as `Y`.
         sample_weight : array-like of shape (n_samples,) or \
                 (n_samples, n_outputs)
             It contains the weights of the training samples' class labels.

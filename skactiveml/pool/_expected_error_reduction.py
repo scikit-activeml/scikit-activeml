@@ -37,7 +37,8 @@ class ExpectedErrorReduction(SingleAnnotatorPoolQueryStrategy):
         samples in `X` and samples in `candidates` can be determined.
     cost_matrix : array-like, shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
-        class `j` for a sample with the actual class `i`.
+        class `j` for a sample with the actual class `i`. `cost_matrix` follows
+        the sorted `classes_` of the classifier.
         Used for misclassification loss and ignored for log loss.
     missing_label : scalar or string or np.nan or None, default=np.nan
         Value to represent a missing label.
@@ -544,7 +545,8 @@ class MonteCarloEER(ExpectedErrorReduction):
         and 'log_loss'.
     cost_matrix : array-like of shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
-        class `j` for a sample with the actual class `i`.
+        class `j` for a sample with the actual class `i`. `cost_matrix` follows
+        the sorted `classes_` of the classifier.
         Used for misclassification loss and ignored for log loss.
     subtract_current : bool, default=False
         If `True`, the current error estimate is subtracted from the simulated
@@ -665,7 +667,8 @@ class ValueOfInformationEER(ExpectedErrorReduction):
     ----------
     cost_matrix : array-like, shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
-        class `j` for a sample with the actual class `i`.
+        class `j` for a sample with the actual class `i`. `cost_matrix` follows
+        the sorted `classes_` of the classifier.
         Used for misclassification loss and ignored for log loss.
     consider_unlabeled : bool, default=True
         If `True`, the error is estimated on the unlabeled samples.
