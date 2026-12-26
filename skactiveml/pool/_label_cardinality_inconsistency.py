@@ -17,8 +17,9 @@ class LabelCardinalityInconsistency(SingleAnnotatorPoolQueryStrategy):
     This class implements the query strategy Label Cardinality Inconsistency
     (LCI) [1]_ that selects samples based on the difference in label
     cardinality between the labeled pool and the predicted number of positive
-    labels in the unlabeled pool. This strategy is multi-label-only: `y` must
-    be two-dimensional and each row must be either fully labeled or fully
+    labels in the unlabeled pool. The positive class of an output is the second
+    of its sorted classes. This strategy is multi-label-only: `y` must be
+    two-dimensional and each row must be either fully labeled or fully
     unlabeled.
 
     Parameters

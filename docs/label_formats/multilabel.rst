@@ -85,7 +85,12 @@ Class Vocabularies
 Declare vocabularies to start fitting before both classes of each output have
 been observed. Vocabularies can also contain non-numeric labels. Probability
 columns follow the normalized order in fitted ``classes_``, regardless of the
-order in which you declared the classes.
+order in which you declared the classes. The second class in this order is the
+positive class of an output, e.g., ``"present"`` of ``"absent"`` and
+``"present"``, but ``"no cat"`` of ``"cat"`` and ``"no cat"``. Choose the names
+accordingly for :class:`~skactiveml.pool.LabelCardinalityInconsistency` and
+:class:`~skactiveml.pool.MaxLossReductionMaxConfidence`, which count positive
+labels.
 
 .. doctest::
 

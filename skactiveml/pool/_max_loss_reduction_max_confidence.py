@@ -24,8 +24,9 @@ class MaxLossReductionMaxConfidence(SingleAnnotatorPoolQueryStrategy):
     loss reduction under their most confident label assignment. That label
     assignment combines a multi-label classifier's label predictions with the
     number of positive labels predicted by a label-cardinality discriminator.
-    This strategy is multi-label-only: `y` must be two-dimensional and each row
-    must be either fully labeled or fully unlabeled.
+    The positive class of an output is the second of its sorted classes. This
+    strategy is multi-label-only: `y` must be two-dimensional and each row must
+    be either fully labeled or fully unlabeled.
 
     Parameters
     ----------

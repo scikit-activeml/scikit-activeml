@@ -55,7 +55,8 @@ class CostEmbeddingAL(SingleAnnotatorPoolQueryStrategy):
         `predict`.
     cost_matrix : array-like of shape (n_classes, n_classes), default=None
         Cost matrix with `cost_matrix[i,j]` defining the cost of predicting
-        class `j` for a sample with the actual class `i`.
+        class `j` for a sample with the actual class `i`. `cost_matrix` follows
+        the sorted `classes`.
     embed_dim : int, optional (default=None)
         If it is `None`, `embed_dim=n_classes` is used.
     mds_params : dict, default=None
