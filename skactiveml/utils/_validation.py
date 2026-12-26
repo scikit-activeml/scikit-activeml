@@ -234,7 +234,8 @@ def _check_probas_are_valid(probas, is_multilabel, hint=""):
     """
     probas = np.asarray(probas)
     suffix = f" {hint}" if hint else ""
-    if not np.all((0 <= probas) & (probas <= 1)):
+    # Averaged probabilities, e.g., of an ensemble, may exceed 1 by rounding.
+    if not np.all((-1.0e-6 <= probas) & (probas <= 1 + 1.0e-6)):
         raise ValueError(
             f"'probas' are invalid. They need to be within [0,1].{suffix}"
         )
