@@ -1367,7 +1367,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 f"classification, got {P_ml.shape}."
             )
         self._check_estimator_probas_are_valid(P_ml, is_multilabel=True)
-        return P_ml
+        return np.clip(P_ml, 0, 1)
 
     def _merge_sole_class_columns(self, P, learned_classes):
         """Merge the two columns of an estimator that learned one class.
@@ -1515,7 +1515,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             P = self._merge_sole_class_columns(P, est_classes)
             P = _map_proba_columns(P, est_classes, self.classes_)
         self._check_estimator_probas_are_valid(P, is_multilabel=False)
-        return P
+        return np.clip(P, 0, 1)
 
     def _normalize_multilabel_proba_list(self, P, n_samples):
         """Align a list of per-output probability matrices to `classes_`.
@@ -1590,7 +1590,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             self._check_estimator_probas_are_valid(
                 P_j_normalized, is_multilabel=False
             )
-            P_list.append(P_j_normalized)
+            P_list.append(np.clip(P_j_normalized, 0, 1))
 
         return P_list
 

@@ -2184,6 +2184,21 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
                     self.X_ml,
                 )
 
+    def test_probabilities_outside_range_by_rounding_are_clipped(self):
+        proba = np.tile([1 + 1e-9, -1e-9], (len(self.X_ml), 1))
+        single_output_clf = self._prefit_single_output_clf(
+            proba=proba, classes_=np.array([0, 1])
+        )
+        array_clf = self._prefit_multilabel_clf(proba_format="array")
+        array_clf.estimator_ = self._PredictProbaEstimator(proba=proba)
+        list_clf = self._prefit_multilabel_clf(proba_format="list")
+        list_clf.estimator_ = self._PredictProbaEstimator(proba=[proba] * 2)
+        for clf in [single_output_clf, array_clf, list_clf]:
+            with self.subTest(clf=clf):
+                probabilities = np.asarray(clf.predict_proba(self.X_ml))
+                self.assertEqual(probabilities.min(), 0)
+                self.assertEqual(probabilities.max(), 1)
+
     def test_single_output_nan_probabilities_use_prior_per_row(self):
         for classes_, expected in [
             (np.array([0, 1]), [0.5, 0.5]),
