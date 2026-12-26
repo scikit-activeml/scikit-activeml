@@ -18,6 +18,16 @@ from skactiveml.tests.template_query_strategy import (
 )
 from skactiveml.tests.utils import ParzenWindowClassifierTuple
 
+successful_skorch_torch_import = False
+try:
+    from torch import nn
+
+    from skactiveml.classifier import SkorchClassifier
+
+    successful_skorch_torch_import = True
+except ImportError:  # pragma: no cover
+    pass
+
 
 def _logistic_regression_grads(clf, X, y_pred):
     probas = clf.predict_proba(X)
@@ -223,6 +233,28 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
         np.testing.assert_allclose(grads_32, expected_32, rtol=1e-3, atol=1e-4)
         grads_int = _loss_gradients(clf, np.round(X).astype(int), y_star)
         self.assertEqual(grads_int.dtype, np.float64)
+
+    @unittest.skipUnless(successful_skorch_torch_import, "skorch is missing")
+    def test_unfitted_network(self):
+        X, y, _ = self._blobs()
+        clf = SkorchClassifier(
+            module=nn.Linear(3, 3),
+            criterion=nn.CrossEntropyLoss,
+            classes=[0, 1, 2],
+        ).initialize()
+        query_indices = AlfaMix(random_state=0).query(
+            X, y, clf, fit_clf=False, batch_size=3
+        )
+        self.assertEqual(len(set(query_indices)), 3)
+        probas = clf.predict_proba(X)
+        y_star = probas.argmax(axis=1)
+        weights = clf.neural_net_.module_.weight.detach().numpy()
+        np.testing.assert_allclose(
+            _loss_gradients(clf, X, y_star),
+            (probas - np.eye(3)[y_star]) @ weights,
+            rtol=0,
+            atol=1e-3,
+        )
 
     def test_query(self):
         cluster_algo_dict = {"random_state": 0, "n_init": 1}
