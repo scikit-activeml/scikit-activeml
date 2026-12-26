@@ -12,6 +12,7 @@ import inspect
 
 import numpy as np
 from sklearn.base import MetaEstimatorMixin, is_classifier
+from sklearn.pipeline import Pipeline
 from sklearn.utils import get_tags
 from sklearn.utils.validation import (
     check_is_fitted,
@@ -55,6 +56,7 @@ try:
     from torch import nn
     from skactiveml.base import SkorchMixin
     from skactiveml.utils import make_criterion_tuple_aware
+    from skorch import NeuralNetClassifier
 
     successful_skorch_torch_import = True
 except ImportError:  # pragma: no cover
@@ -208,6 +210,17 @@ def _classes_missing_from(class_labels, declared_classes):
     """Return the class labels that `declared_classes` does not contain."""
     class_labels = np.asarray(class_labels)
     return list(class_labels[~np.isin(class_labels, declared_classes)])
+
+
+def _final_estimator(estimator):
+    """Return the estimator that predicts inside a pipeline or a search."""
+    while True:
+        if isinstance(estimator, Pipeline):
+            estimator = estimator.steps[-1][1]
+        elif hasattr(estimator, "best_estimator_"):
+            estimator = estimator.best_estimator_
+        else:
+            return estimator
 
 
 def _map_proba_columns(P, learned_classes, declared_classes, output_idx=None):
@@ -1445,6 +1458,16 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             )
 
         est_classes = getattr(self.estimator_, "classes_", None)
+        if (
+            successful_skorch_torch_import
+            and isinstance(
+                _final_estimator(self.estimator_), NeuralNetClassifier
+            )
+            and np.array_equal(self.classes_, np.arange(P.shape[1]))
+        ):
+            # The outputs of a net are the labels 0, 1, ..., while its
+            # `classes_` may be only the labels it was trained on.
+            est_classes = self.classes_
         if est_classes is None:
             if P.shape[1] != len(self.classes_):
                 raise ValueError(

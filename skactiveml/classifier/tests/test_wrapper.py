@@ -38,7 +38,7 @@ from sklearn.multiclass import OneVsRestClassifier
 from sklearn.multioutput import MultiOutputClassifier
 from sklearn.semi_supervised import LabelPropagation, SelfTrainingClassifier
 from sklearn.utils.validation import NotFittedError, check_is_fitted
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GridSearchCV, train_test_split
 
 from skactiveml.classifier import (
     SklearnClassifier,
@@ -61,6 +61,7 @@ try:
     import torch
     from torch import nn
     from skactiveml.classifier import SkorchClassifier
+    from skorch import NeuralNetClassifier
     from skorch.utils import to_numpy
 
     successful_skorch_torch_import = True
@@ -3735,6 +3736,54 @@ class TestSlidingWindowClassifier(
 
 
 if successful_skorch_torch_import:
+
+    class TestSklearnClassifierWithSkorchNet(unittest.TestCase):
+        def setUp(self):
+            torch.manual_seed(0)
+            self.X, self.y = make_blobs(
+                n_samples=60, n_features=2, centers=3, random_state=0
+            )
+            self.X = self.X.astype(np.float32)
+            self.net = NeuralNetClassifier(
+                nn.Sequential(nn.Linear(2, 3), nn.Softmax(dim=-1)),
+                train_split=None,
+                verbose=0,
+            )
+
+        def test_predict_proba_with_unobserved_class(self):
+            y = np.where(self.y == 1, -1, self.y)
+            for estimator in [
+                self.net,
+                Pipeline([("net", self.net)]),
+                GridSearchCV(self.net, {"lr": [0.1]}, cv=2),
+            ]:
+                with self.subTest(estimator=type(estimator).__name__):
+                    clf = SklearnClassifier(
+                        estimator, classes=[0, 1, 2], missing_label=-1
+                    ).fit(self.X, y)
+                    np.testing.assert_array_equal(
+                        clf.predict_proba(self.X),
+                        clf.estimator_.predict_proba(self.X),
+                    )
+            clf = SklearnClassifier(
+                self.net, classes=[1, 2, 3], missing_label=0
+            ).fit(self.X, self.y)
+            self.assertRaisesRegex(
+                ValueError, "has 3 columns", clf.predict_proba, self.X
+            )
+
+        def test_predict_proba_with_one_observed_and_no_declared_class(self):
+            net = NeuralNetClassifier(
+                nn.Sequential(nn.Linear(2, 2), nn.Softmax(dim=-1)),
+                train_split=None,
+                verbose=0,
+            )
+            clf = SklearnClassifier(net, missing_label=-1)
+            clf.fit(self.X, np.zeros(60, dtype=int))
+            self.assertTrue(clf.is_fitted_)
+            np.testing.assert_array_equal(
+                clf.predict_proba(self.X), np.ones((60, 1))
+            )
 
     class TestSkorchClassifier(
         TemplateSkactivemlClassifier, unittest.TestCase
