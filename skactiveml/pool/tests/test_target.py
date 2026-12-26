@@ -1,12 +1,15 @@
 import unittest
+import warnings
 from copy import deepcopy
 from itertools import product
 from unittest.mock import PropertyMock, patch
 
 import numpy as np
 from sklearn import clone
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.exceptions import DataConversionWarning, NotFittedError
+from sklearn.linear_model import SGDClassifier
+from sklearn.neighbors import KNeighborsClassifier
 
 from skactiveml.base import SkactivemlClassifier
 from skactiveml.classifier import (
@@ -24,11 +27,13 @@ from skactiveml.pool import (
     DropQuery,
     Falcun,
     GreedyBALD,
+    MonteCarloEER,
     ParallelUtilityEstimationWrapper,
     ProbabilisticAL,
     QueryByCommittee,
     SubSamplingWrapper,
     UncertaintySampling,
+    ValueOfInformationEER,
 )
 from skactiveml.pool.multiannotator import SingleAnnotatorWrapper
 from skactiveml.tests.utils import assert_state_unchanged
@@ -559,3 +564,42 @@ class TestWrappedClassVocabulary(unittest.TestCase):
                 np.testing.assert_array_equal(results[0][0], results[1][0])
                 np.testing.assert_allclose(results[0][1], results[1][1])
                 assert_state_unchanged(self, clf, original_state)
+
+
+class TestSampleWeight(unittest.TestCase):
+    def setUp(self):
+        self.X = np.random.RandomState(0).randn(12, 2)
+        self.y = np.where(np.arange(12) < 8, self.X[:, 0] > 0, np.nan)
+        self.sample_weight = np.linspace(1, 2, 12)
+
+    def test_weights_are_passed_by_name(self):
+        clf = SklearnClassifier(
+            SGDClassifier(loss="log_loss", random_state=0), classes=[0, 1]
+        )
+        ensemble = SklearnClassifier(
+            VotingClassifier([("sgd", clf.estimator)], voting="soft"),
+            classes=[0, 1],
+        )
+        for strategy, estimator in [
+            (UncertaintySampling(), {"clf": clf}),
+            (QueryByCommittee(), {"ensemble": [clf, clf]}),
+            (QueryByCommittee(), {"ensemble": ensemble}),
+            (MonteCarloEER(), {"clf": clf}),
+        ]:
+            with self.subTest(strategy=strategy, estimator=estimator):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    strategy.query(
+                        self.X,
+                        self.y,
+                        sample_weight=self.sample_weight,
+                        **estimator,
+                    )
+
+    def test_classifier_without_weight_parameter(self):
+        clf = SklearnClassifier(KNeighborsClassifier(3), classes=[0, 1])
+        for strategy in [MonteCarloEER(), ValueOfInformationEER()]:
+            with self.subTest(strategy=strategy):
+                self.assertEqual(
+                    strategy.query(self.X, self.y, clf).shape, (1,)
+                )

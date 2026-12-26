@@ -17,6 +17,7 @@ from ..base import (
     SkactivemlRegressor,
     ProbabilisticRegressor,
 )
+from ..utils._functions import _call_fit
 from ..utils._label import _observed_numerical_labels
 from ..utils import (
     match_signature,
@@ -199,7 +200,10 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
             Missing labels are represented as `self.missing_label`.
         sample_weight : array-like of shape (n_samples,), default=None
             It contains the weights of the training samples´ labels. It
-            must have the same shape as y.
+            must have the same shape as y. Only supported if the `fit` method
+            of the `estimator` names `sample_weight` or accepts any keyword.
+            In the latter case, an `estimator` that rejects the weights, e.g.,
+            a `Pipeline`, is fitted without them.
         fit_kwargs : dict-like
             Further parameters are passed as input to the `fit` method of the
             'estimator'.
@@ -231,7 +235,10 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
             Missing labels are represented the attribute `self.missing_label`.
         sample_weight : array-like of shape (n_samples,)
             It contains the weights of the training samples' numeric labels. It
-            must have the same shape as y.
+            must have the same shape as y. Only supported if the `partial_fit`
+            method of the `estimator` names `sample_weight` or accepts any
+            keyword. In the latter case, an `estimator` that rejects the
+            weights is fitted without them.
         fit_kwargs : dict-like
             Further parameters as input to the `fit` method of the `estimator`.
 
@@ -331,9 +338,8 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
         if fit_function != "partial_fit" or not hasattr(self, "estimator_"):
             self.estimator_ = deepcopy(self.estimator)
         try:
-            attrgetter(fit_function)(self.estimator_)(
-                X_train, y_train, **estimator_params
-            )
+            fit_method = getattr(self.estimator_, fit_function)
+            _call_fit(fit_method, X_train, y_train, **estimator_params)
             self.is_fitted_ = True
         except Exception as e:
             warnings.warn(

@@ -1,4 +1,5 @@
 import unittest
+import warnings
 from itertools import product
 from unittest.mock import PropertyMock, patch
 
@@ -231,6 +232,22 @@ class TestClassifierTargetParity(unittest.TestCase):
             self.assertEqual(target_spec.classes, (0, 1, 2))
             np.testing.assert_allclose(
                 fitted_clf.predict_proba(X), lr.predict_proba(X)
+            )
+
+    def test_refit_passes_weights_by_name(self):
+        X = np.arange(8, dtype=float).reshape(-1, 1)
+        clf = SklearnClassifier(
+            SGDClassifier(loss="log_loss", random_state=0), classes=[0, 1]
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            VariableUncertainty().query(
+                X[:1],
+                clf=clf,
+                X=X,
+                y=X[:, 0] > 3,
+                sample_weight=np.ones(8),
+                fit_clf=True,
             )
 
     def test_refit_rejects_labels_outside_fitted_classes(self):

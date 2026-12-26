@@ -27,6 +27,7 @@ from sklearn.utils import check_consistent_length
 from sklearn.exceptions import NotFittedError
 
 from ..base import SkactivemlClassifier
+from ..utils._functions import _call_fit
 from ..utils._label_dtype import _as_class_vocabulary_array, _as_label_array
 from ..utils._target import (
     _check_target_capability,
@@ -606,8 +607,10 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         sample_weight : array-like of shape (n_samples,) or \
                 (n_samples, n_outputs)
             It contains the weights of the training samples' class labels.
-            Only supported if the wrapped `sklearn` classifier can handle
-            sample weights.
+            Only supported if the `fit` method of the `estimator` names
+            `sample_weight` or accepts any keyword. In the latter case, an
+            `estimator` that rejects the weights, e.g., a `Pipeline`, is
+            fitted without them.
         fit_kwargs : dict-like
             Further parameters as input to the `fit` method of the `estimator`.
 
@@ -645,8 +648,9 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         sample_weight : array-like of shape (n_samples,) or \
                 (n_samples, n_outputs)
             It contains the weights of the training samples' class labels.
-            Only supported if the wrapped `sklearn` classifier can handle
-            sample weights.
+            Only supported if the `partial_fit` method of the `estimator`
+            names `sample_weight` or accepts any keyword. In the latter case,
+            an `estimator` that rejects the weights is fitted without them.
         fit_kwargs : dict-like
             Further parameters as input to the `partial_fit` method of the
             `estimator`.
@@ -1279,16 +1283,10 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                     classes = np.arange(len(classes))
             call_kwargs["classes"] = classes
 
-        if sample_weight is not None and (
-            "sample_weight" in fit_params
-            or any(
-                param.kind == inspect.Parameter.VAR_KEYWORD
-                for param in fit_params.values()
-            )
-        ):
+        if sample_weight is not None:
             call_kwargs["sample_weight"] = sample_weight
 
-        return fit_method(**call_kwargs)
+        return _call_fit(fit_method, **call_kwargs)
 
     def _check_multilabel_predictions(self, y_pred, n_samples):
         """Validate the class label predictions of a multi-label estimator.

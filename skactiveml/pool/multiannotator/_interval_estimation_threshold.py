@@ -443,7 +443,7 @@ class IntervalEstimationThreshold(MultiAnnotatorPoolQueryStrategy):
             if sample_weight is None:
                 clf = clone(clf).fit(X, y)
             else:
-                clf = clone(clf).fit(X, y, sample_weight)
+                clf = clone(clf).fit(X, y, sample_weight=sample_weight)
 
         if hasattr(clf, "target_spec_"):
             classifier_target_spec = clf.target_spec_

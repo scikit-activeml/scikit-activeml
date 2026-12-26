@@ -496,7 +496,9 @@ def _check_ensemble(
                 if sample_weight is None:
                     ensemble = clone(ensemble).fit(X, y)
                 else:
-                    ensemble = clone(ensemble).fit(X, y, sample_weight)
+                    ensemble = clone(ensemble).fit(
+                        X, y, sample_weight=sample_weight
+                    )
             else:
                 check_is_fitted(ensemble)
 
@@ -588,7 +590,9 @@ def _check_ensemble(
                     if sample_weight is None:
                         est_arr[i] = est_arr[i].fit(X, y)
                     else:
-                        est_arr[i] = est_arr[i].fit(X, y, sample_weight)
+                        est_arr[i] = est_arr[i].fit(
+                            X, y, sample_weight=sample_weight
+                        )
                 else:
                     check_is_fitted(est_arr[i])
 

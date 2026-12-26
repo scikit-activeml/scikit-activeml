@@ -531,7 +531,9 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
             if sw_train is None:
                 clf_cal = clone(clf).fit(X_train, y_train)
             else:
-                clf_cal = clone(clf).fit(X_train, y_train, sw_train)
+                clf_cal = clone(clf).fit(
+                    X_train, y_train, sample_weight=sw_train
+                )
         except Exception:
             return self._default_temperature(n_outputs)
         probas_val, logits_val, _ = self._predict_with_extras(

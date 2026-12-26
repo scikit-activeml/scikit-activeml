@@ -7,6 +7,7 @@ import unittest
 import numpy as np
 
 from copy import deepcopy
+from unittest.mock import patch
 
 from sklearn import clone
 from sklearn.base import BaseEstimator, RegressorMixin
@@ -386,6 +387,16 @@ class TestSklearnRegressor(TemplateSkactivemlRegressor, unittest.TestCase):
 
         self.assertIsNot(reg.target_spec_, established_spec)
         self.assertIsNot(reg.estimator_, established_estimator)
+
+    def test_fit_without_rejected_sample_weight(self):
+        X = np.arange(4, dtype=float).reshape(-1, 1)
+        reg = SklearnRegressor(Pipeline([("reg", LinearRegression())]))
+        with patch(
+            "skactiveml.utils._functions._shown_weight_warnings", set()
+        ):
+            with self.assertWarnsRegex(UserWarning, "without `sample_weight`"):
+                reg.fit(X, X[:, 0], sample_weight=np.ones(4))
+        np.testing.assert_allclose(reg.predict(X), X[:, 0], atol=1e-10)
 
     def test_rejections_before_the_estimator_fit(self):
         default_fit_params = {

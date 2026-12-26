@@ -1,4 +1,5 @@
 import inspect
+import warnings
 from types import MethodType
 from makefun import with_signature
 
@@ -15,6 +16,11 @@ try:
     successful_skorch_torch_import = True
 except ImportError:  # pragma: no cover
     pass
+
+
+# Warnings about ignored weights already shown in this process. Strategies such
+# as `MonteCarloEER` refit a classifier many times per query.
+_shown_weight_warnings = set()
 
 
 def call_func(
@@ -57,6 +63,32 @@ def call_func(
         vars = dict(filter(lambda e: e[0] in param_keys, kwargs.items()))
 
     return f_callable(**vars)
+
+
+def _call_fit(fit_method, *args, **kwargs):
+    """Call `fit_method`, but without `sample_weight` if it rejects them.
+
+    A `fit_method` with `**kwargs`, e.g., of a `Pipeline`, does not show
+    whether it supports `sample_weight`.
+    """
+    try:
+        return fit_method(*args, **kwargs)
+    except Exception as error:
+        if (
+            "sample_weight" not in kwargs
+            or "sample_weight" in inspect.signature(fit_method).parameters
+        ):
+            raise
+        del kwargs["sample_weight"]
+        result = fit_method(*args, **kwargs)
+        message = (
+            f"The 'estimator' was fitted without `sample_weight`, because it "
+            f"raised '{error}'."
+        )
+        if message not in _shown_weight_warnings:
+            _shown_weight_warnings.add(message)
+            warnings.warn(message)
+        return result
 
 
 def match_signature(wrapped_obj_name, func_name):
