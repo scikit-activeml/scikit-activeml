@@ -256,6 +256,19 @@ class TestAlfaMix(TemplateSingleAnnotatorPoolQueryStrategy, unittest.TestCase):
             atol=1e-3,
         )
 
+    def test_query_keeps_dtype_of_samples(self):
+        X, y, _ = self._blobs()
+        dtypes = set()
+
+        class Classifier(ParzenWindowClassifier):
+            def predict_proba(self, X):
+                dtypes.add(X.dtype)
+                return super().predict_proba(X)
+
+        clf = Classifier(classes=[0, 1, 2])
+        AlfaMix(random_state=0).query(X.astype(np.float32), y, clf)
+        self.assertEqual(dtypes, {np.dtype(np.float32)})
+
     def test_query(self):
         cluster_algo_dict = {"random_state": 0, "n_init": 1}
         for labeled_classes, batch_size, eps, max_eps, grad_func in product(
