@@ -16,6 +16,8 @@ from ...utils import (
     majority_vote,
     check_scalar,
     check_equal_missing_label,
+    check_random_state,
+    is_unlabeled,
 )
 from .._wrapper import _CANDIDATE_ALIGNED_KWARGS, _subset_query_kwargs
 
@@ -360,14 +362,28 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             )
 
         candidates_sq = mapping if mapping is not None else X_cand
-        qs_indices, w_utilities = self.strategy.query(
-            X=X,
-            y=y_sq,
-            candidates=candidates_sq,
-            **query_kwargs,
-            batch_size=batch_size_sq,
-            return_utilities=True,
-        )
+        # A strategy derives its seed from the number of missing labels, which
+        # does not change in `y_sq` if a sample receives its second label.
+        strategy_random_state = self.strategy.random_state
+        if strategy_random_state is not None:
+            n_missing = int(np.sum(is_unlabeled(y, self.missing_label_)))
+            seed = check_random_state(strategy_random_state, n_missing + 1)
+            if not isinstance(strategy_random_state, np.random.RandomState):
+                # An integer stays an integer. The first key of a new state is
+                # its seed.
+                seed = int(seed.get_state()[1][0])
+            self.strategy.random_state = seed
+        try:
+            qs_indices, w_utilities = self.strategy.query(
+                X=X,
+                y=y_sq,
+                candidates=candidates_sq,
+                **query_kwargs,
+                batch_size=batch_size_sq,
+                return_utilities=True,
+            )
+        finally:
+            self.strategy.random_state = strategy_random_state
 
         if mapping is None:
             sample_utilities = w_utilities
