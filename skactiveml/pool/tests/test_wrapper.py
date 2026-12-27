@@ -1098,6 +1098,21 @@ class TestParallelUtilityEstimationWrapper(
             q_sub = qs_sub.query(**query_params)
             self.assertEqual(len(q_sub), 1)
 
+    def test_query_threads_use_separate_strategies(self):
+        strategies = []
+
+        class Strategy(UncertaintySampling):
+            def query(self, *args, **kwargs):
+                strategies.append(self)
+                return super().query(*args, **kwargs)
+
+        X, y, clf = _aligned_kwargs_setting()
+        ParallelUtilityEstimationWrapper(
+            Strategy(), n_jobs=2, parallel_dict={"backend": "threading"}
+        ).query(X, y, clf=clf)
+        self.assertEqual(len(strategies), 2)
+        self.assertIsNot(*strategies)
+
     def test_query_fewer_candidates_than_jobs(self):
         query_params = deepcopy(self.query_default_params_clf)
         candidates = unlabeled_indices(
