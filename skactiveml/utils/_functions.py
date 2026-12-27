@@ -18,11 +18,6 @@ except ImportError:  # pragma: no cover
     pass
 
 
-# Warnings about ignored weights already shown in this process. Strategies such
-# as `MonteCarloEER` refit a classifier many times per query.
-_shown_weight_warnings = set()
-
-
 def call_func(
     f_callable, only_mandatory=False, ignore_var_keyword=False, **kwargs
 ):
@@ -65,6 +60,20 @@ def call_func(
     return f_callable(**vars)
 
 
+_shown_warnings = set()
+
+
+def _warn_once(message):
+    """Warn about `message` only once per process.
+
+    Query strategies and `SlidingWindowClassifier` fit many copies of a
+    classifier, and each of them would repeat the warning.
+    """
+    if message not in _shown_warnings:
+        _shown_warnings.add(message)
+        warnings.warn(message, stacklevel=2)
+
+
 def _call_fit(fit_method, *args, **kwargs):
     """Call `fit_method`, but without `sample_weight` if it rejects them.
 
@@ -81,13 +90,10 @@ def _call_fit(fit_method, *args, **kwargs):
             raise
         del kwargs["sample_weight"]
         result = fit_method(*args, **kwargs)
-        message = (
+        _warn_once(
             f"The 'estimator' was fitted without `sample_weight`, because it "
             f"raised '{error}'."
         )
-        if message not in _shown_weight_warnings:
-            _shown_weight_warnings.add(message)
-            warnings.warn(message)
         return result
 
 

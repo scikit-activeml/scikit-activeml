@@ -573,9 +573,7 @@ class TestSklearnClassifier(TemplateSkactivemlClassifier, unittest.TestCase):
         X, y = np.array([[0.0], [1.0], [3.0], [4.0]]), np.array([0, 0, 1, 1])
         pipeline = Pipeline([("clf", GaussianNB())])
         clf = SklearnClassifier(pipeline, classes=[0, 1])
-        with patch(
-            "skactiveml.utils._functions._shown_weight_warnings", set()
-        ):
+        with patch("skactiveml.utils._functions._shown_warnings", set()):
             with self.assertWarnsRegex(UserWarning, "without `sample_weight`"):
                 clf.fit(X, y, sample_weight=np.ones(4))
             with warnings.catch_warnings():
@@ -5048,7 +5046,7 @@ if successful_river_import:
                 clf.fit(X, y)
             self.assertRaises(NotFittedError, check_is_fitted, clf)
 
-        def test_transform_data_to_dict_converts_numeric_samples(self):
+        def test_sample_to_dict_converts_numeric_samples(self):
             clf = RiverClassifier(river.tree.HoeffdingTreeClassifier())
             for x, value_type in [
                 (np.array([0.5, 1.5], dtype=np.float32), float),
@@ -5056,7 +5054,7 @@ if successful_river_import:
                 (np.array([True, False]), np.bool_),
             ]:
                 with self.subTest(dtype=x.dtype):
-                    x_dict = clf.transform_data_to_dict(x)
+                    x_dict = clf._sample_to_dict(x)
                     self.assertEqual(list(x_dict), ["0", "1"])
                     for value in x_dict.values():
                         self.assertIs(type(value), value_type)
@@ -5064,10 +5062,8 @@ if successful_river_import:
         def test_partial_fit(self):
             self._test_fit("partial_fit")
             clfs = {
-                "learn_one clf": river.tree.HoeffdingAdaptiveTreeClassifier(
-                    seed=0
-                ),
-                "learn_many clf": river.multiclass.OneVsRestClassifier(
+                "tree": river.tree.HoeffdingAdaptiveTreeClassifier(seed=0),
+                "one-vs-rest": river.multiclass.OneVsRestClassifier(
                     river.linear_model.LogisticRegression()
                 ),
             }
@@ -5763,10 +5759,7 @@ if successful_capymoa_import:
                 CapyMOAClassifier(NaiveBayes).fit(self.X, self.y)
                 for _ in range(2)
             )
-            with patch(
-                "skactiveml.classifier._wrapper._missing_prediction_warned",
-                False,
-            ):
+            with patch("skactiveml.utils._functions._shown_warnings", set()):
                 with self.assertWarnsRegex(UserWarning, "no prediction"):
                     P = clf.predict_proba([[1e3]])
                 with warnings.catch_warnings():

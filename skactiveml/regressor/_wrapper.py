@@ -319,6 +319,8 @@ class SklearnRegressor(SkactivemlRegressor, MetaEstimatorMixin):
             y_train = y[is_included]
         else:
             is_included = is_lbld
+            # `MSELoss` of PyTorch needs labels in the dtype of the outputs,
+            # e.g., float32, whereas `y_observed` is always float64.
             y_train = y[is_lbld] if y.dtype.kind == "f" else y_observed
         X_train = X[is_included]
         if (
@@ -735,7 +737,8 @@ if successful_skorch_torch_import:
             The mapping does not have to describe the shape of the predicted
             targets. `predict` narrows them to one value per sample itself.
             For training, the module must return a column of shape
-            `(n_samples, 1)`, because the targets have this shape.
+            `(n_samples, 1)`, because the criterion gets the labels as such a
+            column.
 
         criterion_output_keys : str or sequence of str or None, default=None
             Name or names of the forward outputs that are passed to the

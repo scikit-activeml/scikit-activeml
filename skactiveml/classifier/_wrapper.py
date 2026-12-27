@@ -27,7 +27,7 @@ from sklearn.utils import check_consistent_length
 from sklearn.exceptions import NotFittedError
 
 from ..base import SkactivemlClassifier
-from ..utils._functions import _call_fit
+from ..utils._functions import _call_fit, _warn_once
 from ..utils._label_dtype import _as_class_vocabulary_array, _as_label_array
 from ..utils._target import (
     _check_target_capability,
@@ -990,14 +990,15 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             self._fall_back_to_label_prior("there is no labeled data")
             return self
 
-        y_train_inv = self._le.inverse_transform(
-            y_train, prefer_class_dtype=True
-        )
-        if y_train_inv.dtype.kind in "iu":
-            # Many losses of PyTorch accept only int64 labels.
-            y_train_inv = y_train_inv.astype(np.int64)
         if self._expects_indicators():
             y_train_inv = y_train
+        else:
+            y_train_inv = self._le.inverse_transform(
+                y_train, prefer_class_dtype=True
+            )
+            if y_train_inv.dtype.kind in "iu":
+                # Many losses of PyTorch accept only int64 labels.
+                y_train_inv = y_train_inv.astype(np.int64)
         sample_weight_train = (
             None if sample_weight is None else sample_weight[is_included]
         )
@@ -1217,9 +1218,15 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
 
         Such an estimator, e.g., `MLPClassifier`, reads the labels as
         indicators. Therefore, it is trained on them and also predicts them.
+        The others are trained on the class labels, because their parameters
+        may refer to them, e.g., `class_weight`.
         """
-        if not self._is_multilabel_target() or self.include_unlabeled_samples:
+        if not self._is_multilabel_target():
             return False
+        if self.include_unlabeled_samples:
+            # The estimator handles the missing label itself.
+            return False
+        # For a search, `estimator_` would give another answer after its fit.
         estimator = _final_estimator(self.estimator)
         if isinstance(estimator, ClassifierChain):
             # A chain uses labels as features, which excludes only strings.
@@ -1361,8 +1368,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 f"or one `(n_samples, 2)` array per output, for multi-label "
                 f"classification, got {P_ml.shape}."
             )
-        self._check_estimator_probas_are_valid(P_ml, is_multilabel=True)
-        return np.clip(P_ml, 0, 1)
+        return self._validate_estimator_probas(P_ml, is_multilabel=True)
 
     def _merge_sole_class_columns(self, P, learned_classes):
         """Merge the two columns of an estimator that learned one class.
@@ -1384,7 +1390,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             The probabilities with one column for a sole learned class.
         """
         if len(learned_classes) == 1 and P.shape[1] == 2:
-            self._check_estimator_probas_are_valid(P, is_multilabel=False)
+            P = self._validate_estimator_probas(P, is_multilabel=False)
             P = np.where(np.isnan(P).any(axis=1, keepdims=True), np.nan, 1.0)
         return P
 
@@ -1430,7 +1436,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
         ]
 
     @staticmethod
-    def _check_estimator_probas_are_valid(P, is_multilabel):
+    def _validate_estimator_probas(P, is_multilabel):
         """Validate estimator probabilities while preserving NaN fallback.
 
         NaN values signal that the wrapper should use its label-count prior.
@@ -1443,12 +1449,19 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             Probability values returned by the wrapped estimator.
         is_multilabel : bool
             Whether columns are independent positive-class probabilities.
+
+        Returns
+        -------
+        P : numpy.ndarray
+            The probabilities, clipped to [0, 1] because the check accepts
+            rounding errors.
         """
         values_without_nan = P[~np.isnan(P)].reshape(-1, 1)
         _check_probas_are_valid(values_without_nan, is_multilabel=True)
         if not is_multilabel:
             complete_rows = P[~np.isnan(P).any(axis=1)]
             _check_probas_are_valid(complete_rows, is_multilabel=False)
+        return np.clip(P, 0, 1)
 
     def _normalize_single_output_proba(self, P, n_samples):
         """Align single-output probabilities to `classes_` and validate them.
@@ -1509,8 +1522,7 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
             est_classes = np.asarray(est_classes)
             P = self._merge_sole_class_columns(P, est_classes)
             P = _map_proba_columns(P, est_classes, self.classes_)
-        self._check_estimator_probas_are_valid(P, is_multilabel=False)
-        return np.clip(P, 0, 1)
+        return self._validate_estimator_probas(P, is_multilabel=False)
 
     def _normalize_multilabel_proba_list(self, P, n_samples):
         """Align a list of per-output probability matrices to `classes_`.
@@ -1582,10 +1594,11 @@ class SklearnClassifier(SkactivemlClassifier, MetaEstimatorMixin):
                 P_j_normalized = _map_proba_columns(
                     P_j, est_classes_j, classes_j, output_idx=j
                 )
-            self._check_estimator_probas_are_valid(
-                P_j_normalized, is_multilabel=False
+            P_list.append(
+                self._validate_estimator_probas(
+                    P_j_normalized, is_multilabel=False
+                )
             )
-            P_list.append(np.clip(P_j_normalized, 0, 1))
 
         return P_list
 
@@ -2838,11 +2851,6 @@ if successful_skorch_torch_import:
 
 if successful_capymoa_import:
 
-    # The warning about missing predictions is issued once per process:
-    # `SlidingWindowClassifier` and several query strategies fit a new
-    # classifier in each step, which a flag per classifier would miss.
-    _missing_prediction_warned = False
-
     class CapyMOAClassifier(SkactivemlClassifier):
         """CapyMOA Classifier
 
@@ -2993,7 +3001,12 @@ if successful_capymoa_import:
                             p_i = self._label_counts / np.sum(
                                 self._label_counts
                             )
-                        self._warn_missing_prediction()
+                        _warn_once(
+                            "The CapyMOA classifier returned no prediction "
+                            "for some samples. The class label distribution "
+                            "is used for them instead. This warning is shown "
+                            "only once."
+                        )
                     pad_length = n_classes - len(p_i)
                     if pad_length > 0:
                         p_i = np.pad(p_i, (0, pad_length))
@@ -3024,18 +3037,6 @@ if successful_capymoa_import:
                 raise NotFittedError(
                     "CapyMOA could not copy the trained learner. Call `fit` "
                     "on this copy before using it."
-                )
-
-        @staticmethod
-        def _warn_missing_prediction():
-            """Warn once if CapyMOA returns no prediction for a sample."""
-            global _missing_prediction_warned
-            if not _missing_prediction_warned:
-                _missing_prediction_warned = True
-                warnings.warn(
-                    "The CapyMOA classifier returned no prediction for some "
-                    "samples. The class label distribution is used for them "
-                    "instead. This warning is shown only once."
                 )
 
         def _fit(self, fit_function, X, y, sample_weight=None):
@@ -3360,7 +3361,7 @@ if successful_river_import:
             if self.is_fitted_:
                 P_list = []
                 for x in X:
-                    x_dict = self.transform_data_to_dict(x)
+                    x_dict = self._sample_to_dict(x)
                     P_i_dict = self.estimator_.predict_proba_one(
                         x_dict, **predict_proba_kwargs
                     )
@@ -3477,7 +3478,7 @@ if successful_river_import:
                 # classifier does not.
                 for idx in range(len(X_train)):
                     fit_args = {}
-                    fit_args["x"] = self.transform_data_to_dict(X_train[idx])
+                    fit_args["x"] = self._sample_to_dict(X_train[idx])
                     fit_args["y"] = y_train[idx]
                     if sample_weight_train is not None:
                         fit_args["w"] = sample_weight_train[idx]
@@ -3501,11 +3502,12 @@ if successful_river_import:
                     )
             return self
 
-        def transform_data_to_dict(self, data):
-            values = data.T
-            if data.ndim == 1 and data.dtype.kind in "iuf":
-                values = data.tolist()
-            return {str(i): x for i, x in enumerate(values)}
+        @staticmethod
+        def _sample_to_dict(x):
+            """Convert a sample into a dictionary, as River expects it."""
+            if x.ndim == 1 and x.dtype.kind in "iuf":
+                x = x.tolist()
+            return {str(i): value for i, value in enumerate(x)}
 
         def __sklearn_is_fitted__(self):
             if hasattr(self, "is_fitted_"):
