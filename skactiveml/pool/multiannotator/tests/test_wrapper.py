@@ -13,6 +13,7 @@ from skactiveml.classifier import SklearnClassifier, MixtureModelClassifier
 from skactiveml.classifier.multiannotator import AnnotatorLogisticRegression
 from skactiveml.pool import (
     DiscriminativeAL,
+    ProbCover,
     SubSamplingWrapper,
     UncertaintySampling,
     RandomSampling,
@@ -451,6 +452,11 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
             self.assertLess(np.mean(np.diff(sample_indices) == 0), 0.1)
             self.assertEqual(seed_types, {type(random_state)})
             self.assertIs(strategy.random_state, random_state)
+
+    def test_query_keeps_radius_of_prob_cover(self):
+        strategy = ProbCover(random_state=self.random_state)
+        SingleAnnotatorWrapper(strategy).query(self.X, self.y)
+        self.assertTrue(hasattr(strategy, "delta_max_"))
 
     def test_query_param_candidates(self):
         random = RandomSampling(random_state=self.random_state)

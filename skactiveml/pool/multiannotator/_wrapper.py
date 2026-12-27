@@ -16,9 +16,9 @@ from ...utils import (
     majority_vote,
     check_scalar,
     check_equal_missing_label,
-    check_random_state,
     is_unlabeled,
 )
+from ...utils._validation import _derive_seed
 from .._wrapper import _CANDIDATE_ALIGNED_KWARGS, _subset_query_kwargs
 
 
@@ -362,28 +362,15 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             )
 
         candidates_sq = mapping if mapping is not None else X_cand
-        # A strategy derives its seed from the number of missing labels, which
-        # does not change in `y_sq` if a sample receives its second label.
-        strategy_random_state = self.strategy.random_state
-        if strategy_random_state is not None:
-            n_missing = int(np.sum(is_unlabeled(y, self.missing_label_)))
-            seed = check_random_state(strategy_random_state, n_missing + 1)
-            if not isinstance(strategy_random_state, np.random.RandomState):
-                # An integer stays an integer. The first key of a new state is
-                # its seed.
-                seed = int(seed.get_state()[1][0])
-            self.strategy.random_state = seed
-        try:
-            qs_indices, w_utilities = self.strategy.query(
-                X=X,
-                y=y_sq,
-                candidates=candidates_sq,
-                **query_kwargs,
-                batch_size=batch_size_sq,
-                return_utilities=True,
-            )
-        finally:
-            self.strategy.random_state = strategy_random_state
+        qs_indices, w_utilities = self._query_strategy(
+            n_missing_labels=int(np.sum(is_unlabeled(y, self.missing_label_))),
+            X=X,
+            y=y_sq,
+            candidates=candidates_sq,
+            **query_kwargs,
+            batch_size=batch_size_sq,
+            return_utilities=True,
+        )
 
         if mapping is None:
             sample_utilities = w_utilities
@@ -440,6 +427,28 @@ class SingleAnnotatorWrapper(MultiAnnotatorPoolQueryStrategy):
             indices[:, 0] = mapping[w_indices[:, 0]]
             indices[:, 1] = w_indices[:, 1]
             return indices
+
+    def _query_strategy(self, n_missing_labels, **query_kwargs):
+        """Query `strategy` with a seed derived from `n_missing_labels`.
+
+        A strategy derives its seed from the number of missing labels in `y`.
+        In the aggregated `y`, this number does not change if a sample receives
+        its second label, and the strategy would repeat its random decisions.
+
+        Only the seed is replaced for the query. A clone of the strategy would
+        lose what it keeps between queries, e.g., the radius of `ProbCover`.
+        """
+        random_state = self.strategy.random_state
+        if random_state is not None:
+            seed = _derive_seed(random_state, n_missing_labels + 1)
+            # Keep the type, as own strategies may use `random_state` directly.
+            if isinstance(random_state, np.random.RandomState):
+                seed = np.random.RandomState(seed)
+            self.strategy.random_state = seed
+        try:
+            return self.strategy.query(**query_kwargs)
+        finally:
+            self.strategy.random_state = random_state
 
     def _query_annotators(
         self,

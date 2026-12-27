@@ -530,7 +530,8 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
         try:
             clf_cal = clone(clf)
             if clf.classes is None:
-                # The training split may miss observed classes.
+                # The training split may miss observed classes. `set_params`
+                # fails for own classifiers without this parameter.
                 clf_cal.classes = target_spec.classes
             if sw_train is None:
                 clf_cal.fit(X_train, y_train)

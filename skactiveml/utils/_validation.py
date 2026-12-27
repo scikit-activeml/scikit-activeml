@@ -801,15 +801,30 @@ def check_random_state(random_state, seed_multiplier=None):
     """
     if random_state is None or seed_multiplier is None:
         return check_random_state_sklearn(random_state)
+    return np.random.RandomState(_derive_seed(random_state, seed_multiplier))
 
+
+def _derive_seed(random_state, seed_multiplier):
+    """Derive the seed of a new random state without changing the given one.
+
+    Parameters
+    ----------
+    random_state : int or instance of RandomState
+        The random state from which the seed is derived.
+    seed_multiplier : int >= 1
+        The number by which the int drawn from `random_state` is multiplied.
+
+    Returns
+    -------
+    seed : int
+        The derived seed.
+    """
     check_scalar(
         seed_multiplier, name="seed_multiplier", target_type=int, min_val=1
     )
     random_state = copy.deepcopy(random_state)
     random_state = check_random_state_sklearn(random_state)
-
-    seed = (random_state.randint(1, 2**31) * seed_multiplier) % (2**31)
-    return np.random.RandomState(seed)
+    return (random_state.randint(1, 2**31) * seed_multiplier) % (2**31)
 
 
 def _ensure_random_state(estimator):

@@ -225,6 +225,9 @@ flow with and without an estimator.
   ``skactiveml/pool/_target.py``. It validates the estimator and returns
   ``(estimator, target_spec)``. If refitting is requested, such as with
   ``fit_clf=True``, the estimator is a fitted clone.
+* If the strategy fits an estimator itself, pass ``sample_weight`` by keyword
+  and only if it is given. The ``fit`` method of a wrapped estimator may not
+  have this parameter.
 * A strategy that uses no estimator for ``y`` takes the target type from a
   ``target_type`` parameter if it supports multi-label data, as
   :doc:`/label_formats/resolution` describes. It resolves the parameter with
@@ -426,6 +429,9 @@ from :class:`~skactiveml.base.SkactivemlClassifier` and implement
   classifier can be fitted on samples that all have missing labels. It then
   predicts uniform class-membership probabilities. Handle missing labels in
   all other cases too.
+* Query strategies fit many copies of a classifier. Show a warning about its
+  setup, such as about an ignored parameter, only once per process with
+  ``_warn_once`` from ``skactiveml/utils/_functions.py``.
 * In ``predict_proba``, check that the classifier is fitted and check the
   number of features with ``check_n_features`` from ``skactiveml.utils``. A
   :class:`~skactiveml.base.ClassFrequencyEstimator` inherits
