@@ -2835,6 +2835,11 @@ if successful_skorch_torch_import:
 
 if successful_capymoa_import:
 
+    # The warning about missing predictions is issued once per process:
+    # `SlidingWindowClassifier` and several query strategies fit a new
+    # classifier in each step, which a flag per classifier would miss.
+    _missing_prediction_warned = False
+
     class CapyMOAClassifier(SkactivemlClassifier):
         """CapyMOA Classifier
 
@@ -2984,6 +2989,7 @@ if successful_capymoa_import:
                             p_i = self._label_counts / np.sum(
                                 self._label_counts
                             )
+                        self._warn_missing_prediction()
                     pad_length = n_classes - len(p_i)
                     if pad_length > 0:
                         p_i = np.pad(p_i, (0, pad_length))
@@ -3006,6 +3012,18 @@ if successful_capymoa_import:
                 return np.tile(
                     self._label_counts / np.sum(self._label_counts),
                     [len(X), 1],
+                )
+
+        @staticmethod
+        def _warn_missing_prediction():
+            """Warn once if CapyMOA returns no prediction for a sample."""
+            global _missing_prediction_warned
+            if not _missing_prediction_warned:
+                _missing_prediction_warned = True
+                warnings.warn(
+                    "The CapyMOA classifier returned no prediction for some "
+                    "samples. The class label distribution is used for them "
+                    "instead. This warning is shown only once."
                 )
 
         def _fit(self, fit_function, X, y, sample_weight=None):

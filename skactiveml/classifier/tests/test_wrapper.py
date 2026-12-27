@@ -5756,6 +5756,26 @@ if successful_capymoa_import:
                         self.assertEqual(pred_proba[:, 0].sum(), len(X))
                         self.assertFalse(clf.is_fitted_)
 
+        def test_predict_proba_without_prediction(self):
+            from capymoa.classifier import NaiveBayes
+
+            clf, other_clf = (
+                CapyMOAClassifier(NaiveBayes).fit(self.X, self.y)
+                for _ in range(2)
+            )
+            with patch(
+                "skactiveml.classifier._wrapper._missing_prediction_warned",
+                False,
+            ):
+                with self.assertWarnsRegex(UserWarning, "no prediction"):
+                    P = clf.predict_proba([[1e3]])
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    other_clf.predict_proba([[1e3]])
+            np.testing.assert_allclose(
+                P, [np.bincount(self.y_true[100:]) / 100]
+            )
+
         def test_predict_proba_pads_short_estimator_probabilities(self):
             init_params = deepcopy(self.init_default_params)
             init_params["classes"] = [0, 1, 2]
