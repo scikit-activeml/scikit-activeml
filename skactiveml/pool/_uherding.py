@@ -831,5 +831,8 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
         if X is None or len(X) < 2:
             return None
         distances = pairwise_distances(X)
-        distances = distances[np.triu_indices_from(distances, k=1)]
-        return distances[distances > 0]
+        rows, cols = np.triu_indices_from(distances, k=1)
+        distances = distances[rows, cols]
+        # Rounding errors lead to small distances between identical samples.
+        norms = np.linalg.norm(np.asarray(X, dtype=float), axis=1)
+        return distances[distances > 1e-6 * norms[rows]]

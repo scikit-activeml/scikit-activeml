@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 from scipy.special import expit
+from sklearn.datasets import make_blobs
 from sklearn.linear_model import LogisticRegression
 from sklearn.multioutput import MultiOutputClassifier
 from sklearn.naive_bayes import GaussianNB
@@ -1370,9 +1371,31 @@ class TestUHerding(
         )
         self.assertIsNone(logits)
 
+    def test_query_identical_labeled_samples(self):
+        X, _ = make_blobs(n_samples=60, n_features=5, random_state=0)
+        X = np.vstack([X, X[:3]])
+        y = np.full(len(X), MISSING_LABEL)
+        y[:3] = [0, 1, 0]
+        clf = SklearnClassifier(LogisticRegression(), classes=[0, 1])
+        clf.fit(X, y)
+        query_params = {
+            "X": X,
+            "clf": clf,
+            "fit_clf": False,
+            "candidates": np.arange(3, 60),
+            "batch_size": 5,
+        }
+        qs = UHerding(temperatures=1.0, random_state=0)
+        expected_indices = qs.query(y=y, **query_params)
+        y[-3:] = y[:3]
+        query_indices = qs.query(y=y, **query_params)
+        np.testing.assert_array_equal(query_indices, expected_indices)
+
     def test_resolve_metric_dict_uses_labeled_minimum_distance(self):
         qs = UHerding(random_state=0)
-        X_labeled_repr = np.array([[0.0, 0.0], [3.0, 0.0], [7.0, 0.0]])
+        X_labeled_repr = np.array(
+            [[0.0, 0.0], [3.0, 0.0], [7.0, 0.0], [1e8, 0.0]]
+        )
         # Candidate distances of `1.0`, `3.0`, and `2.0` have a median of
         # `2.0`, so the labeled and the candidate policy disagree here.
         X_cand_repr = np.array([[0.0, 0.0], [1.0, 0.0], [3.0, 0.0]])
