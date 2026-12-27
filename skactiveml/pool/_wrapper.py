@@ -630,7 +630,8 @@ class ParallelUtilityEstimationWrapper(_TargetPreservingWrapper):
         parallel_pool = Parallel(**parallel_dict)
 
         def query_lambda_func(chunk_candidates, chunk_kwargs):
-            _, utilities = query_strategy.query(
+            # Chunks run by threads must not share the state of a strategy.
+            _, utilities = clone(query_strategy).query(
                 X=X,
                 y=y,
                 candidates=chunk_candidates,
