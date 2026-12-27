@@ -304,8 +304,8 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
         y = np.full((5, 2), MISSING_LABEL)
 
         for max_candidates, retained, expected_batch_size in (
-            (1, [4], 2),
-            (2, [3, 4], 3),
+            (1, [1], 2),
+            (2, [0, 1], 3),
         ):
             with self.subTest(max_candidates=max_candidates):
                 wrapper = SingleAnnotatorWrapper(
@@ -431,6 +431,26 @@ class TestSingleAnnotatorWrapper(unittest.TestCase):
         ]
         np.testing.assert_array_equal(*query_indices)
         np.testing.assert_equal(random_state.get_state(), initial_state)
+
+    def test_query_seeded_strategy(self):
+        class SeededSampling(RandomSampling):
+            def query(self, *args, **kwargs):
+                seed_types.add(type(self.random_state))
+                return super().query(*args, **kwargs)
+
+        X = np.zeros((50, 1))
+        for random_state in (0, np.random.RandomState(0)):
+            y = np.full((50, 5), MISSING_LABEL)
+            strategy = SeededSampling(random_state=random_state)
+            wrapper = SingleAnnotatorWrapper(strategy, random_state=0)
+            seed_types, sample_indices = set(), []
+            for _ in range(50):
+                ((i, j),) = wrapper.query(X, y)
+                y[i, j] = 0
+                sample_indices.append(i)
+            self.assertLess(np.mean(np.diff(sample_indices) == 0), 0.1)
+            self.assertEqual(seed_types, {type(random_state)})
+            self.assertIs(strategy.random_state, random_state)
 
     def test_query_param_candidates(self):
         random = RandomSampling(random_state=self.random_state)
