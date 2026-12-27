@@ -474,7 +474,7 @@ class ParallelUtilityEstimationWrapper(_TargetPreservingWrapper):
     another. Therefore, only `batch_size=1` is supported, and strategies whose
     utility of a candidate depends on the other candidates are not suitable,
     e.g., `Badge`, `Clue`, `Falcun`, `FourDs`, `MaxHerding`, `TypiClust`, and
-    `UHerding`.
+    `UHerding`. With `fit_clf=True`, each job trains its own classifier.
 
     Each row of a two-dimensional `y` is one sample, so it must be either
     fully labeled or fully unlabeled.

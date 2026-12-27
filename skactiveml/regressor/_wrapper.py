@@ -733,9 +733,9 @@ if successful_skorch_torch_import:
                   {"output": (0, None)}
 
             The mapping does not have to describe the shape of the predicted
-            targets. `predict` narrows them to one value per sample itself,
-            so a module returning a column is handled like one returning a
-            flat array.
+            targets. `predict` narrows them to one value per sample itself.
+            For training, the module must return a column of shape
+            `(n_samples, 1)`, because the targets have this shape.
 
         criterion_output_keys : str or sequence of str or None, default=None
             Name or names of the forward outputs that are passed to the
