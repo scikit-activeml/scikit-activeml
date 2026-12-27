@@ -6,7 +6,7 @@ from multiple annotators.
 # Author: Marek Herde <marek.herde@uni-kassel.de>
 import warnings
 from collections import deque
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 import inspect
 
@@ -2098,6 +2098,9 @@ class SlidingWindowClassifier(SkactivemlClassifier, MetaEstimatorMixin):
     def __getattr__(self, item):
         if item in self._own_fitted_attributes:
             return _resolve_own_fitted_attribute(self, item)
+        # `__deepcopy__` of `estimator_` would return a copy without a window.
+        if item == "__deepcopy__":
+            raise AttributeError(item)
         if "estimator_" in self.__dict__ and hasattr(self.estimator_, item):
             return getattr(self.estimator_, item)
         else:
@@ -2974,6 +2977,7 @@ if successful_capymoa_import:
             check_n_features(self, X, reset=False)
             n_classes = len(self.classes_)
             if self.is_fitted_:
+                self._check_learner()
                 p_list = []
                 for x in X:
                     x_instance = capymoa.core.Instance(
@@ -3012,6 +3016,14 @@ if successful_capymoa_import:
                 return np.tile(
                     self._label_counts / np.sum(self._label_counts),
                     [len(X), 1],
+                )
+
+        def _check_learner(self):
+            """Raise an error if this is a copy without a learner."""
+            if self.estimator_.moa_learner is None:
+                raise NotFittedError(
+                    "CapyMOA could not copy the trained learner. Call `fit` "
+                    "on this copy before using it."
                 )
 
         @staticmethod
@@ -3106,6 +3118,7 @@ if successful_capymoa_import:
             if self.estimator_ is None:
                 self.is_fitted_ = False
                 return self
+            self._check_learner()
 
             try:
                 X_train = X[is_included]
@@ -3136,6 +3149,23 @@ if successful_capymoa_import:
                     "`_label_counts={}`.".format(e, self._label_counts)
                 )
             return self
+
+        def __deepcopy__(self, memo):
+            # `deepcopy` does not copy the state of Java objects.
+            copied = copy(self)
+            for name, value in vars(self).items():
+                if name == "estimator_" and value is not None:
+                    value = copy(value)
+                    try:
+                        value.moa_learner = value.moa_learner.copy()
+                    except Exception:
+                        # CapyMOA cannot copy every learner. Such a copy can
+                        # only be fitted again.
+                        value.moa_learner = None
+                elif name != "schema_":
+                    value = deepcopy(value, memo)
+                setattr(copied, name, value)
+            return copied
 
         def _create_estimator(self, X):
             """Initialize the estimator according so `self.classes_` and `X`.

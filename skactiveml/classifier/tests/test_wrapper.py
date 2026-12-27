@@ -9,7 +9,7 @@ import inspect
 
 from copy import deepcopy
 from itertools import product
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.datasets import make_blobs, make_multilabel_classification
@@ -5775,6 +5775,31 @@ if successful_capymoa_import:
             np.testing.assert_allclose(
                 P, [np.bincount(self.y_true[100:]) / 100]
             )
+
+        def test_deepcopy(self):
+            capymoa_clf = CapyMOAClassifier(**self.init_default_params)
+            for clf in (capymoa_clf, SlidingWindowClassifier(capymoa_clf)):
+                P = clf.fit(self.X, self.y).predict_proba(self.X)
+                clf_copy = deepcopy(clf)
+                self.assertIs(type(clf_copy), type(clf))
+                np.testing.assert_array_equal(
+                    P, clf_copy.predict_proba(self.X)
+                )
+                clf_copy.partial_fit(self.X, 1 - self.y_true)
+                np.testing.assert_array_equal(P, clf.predict_proba(self.X))
+
+        def test_deepcopy_without_copy_of_learner(self):
+            clf = CapyMOAClassifier(**self.init_default_params)
+            P = clf.fit(self.X, self.y).predict_proba(self.X)
+            clf.estimator_.moa_learner = Mock()
+            clf.estimator_.moa_learner.copy.side_effect = RuntimeError
+            clf_copy = deepcopy(clf)
+            self.assertRaises(NotFittedError, clf_copy.predict_proba, self.X)
+            self.assertRaises(
+                NotFittedError, clf_copy.partial_fit, self.X, self.y
+            )
+            clf_copy.fit(self.X, self.y)
+            np.testing.assert_array_equal(P, clf_copy.predict_proba(self.X))
 
         def test_predict_proba_pads_short_estimator_probabilities(self):
             init_params = deepcopy(self.init_default_params)
