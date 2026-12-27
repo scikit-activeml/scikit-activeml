@@ -329,8 +329,8 @@ def _first_changing_bound(clf, X_cand, anchors, bounds, batch_size, grad_func):
     """Returns for each candidate the index of the first bound in `bounds` for
     which the predicted class of a mixture with an anchor changes, or `-1`.
     The bounds are tried in order until more than `batch_size` candidates
-    have changed. The gradients are computed by `grad_func` in the precision
-    of `X_cand`, the mixtures in double precision."""
+    have changed. The mixtures are computed in double precision, but `clf` and
+    `grad_func` receive samples in the precision of `X_cand`."""
     first_bound = np.full(len(X_cand), -1)
     if len(anchors) == 0:
         return first_bound
@@ -342,6 +342,7 @@ def _first_changing_bound(clf, X_cand, anchors, bounds, batch_size, grad_func):
             f"`clf_grad_func` must return an array of shape {X_cand.shape}, "
             f"but returned an array of shape {grads.shape}."
         )
+    dtype = X_cand.dtype if X_cand.dtype.kind == "f" else np.float64
     X_cand = np.asarray(X_cand, dtype=np.float64)
     grad_norms = np.linalg.norm(grads, axis=1)
     has_grad = grad_norms > 0
@@ -354,7 +355,7 @@ def _first_changing_bound(clf, X_cand, anchors, bounds, batch_size, grad_func):
             diff_norms = np.linalg.norm(diffs, axis=1, keepdims=True)
             alpha = eps * diff_norms * grad_dirs / (diffs + 1e-8)
             X_mix = (1 - alpha) * X_cand + alpha * anchor
-            y_mix = _predict_proba(clf, X_mix).argmax(axis=1)
+            y_mix = _predict_proba(clf, X_mix.astype(dtype)).argmax(axis=1)
             first_bound[(y_mix != y_star) & (first_bound < 0)] = i
         if np.sum(first_bound >= 0) > batch_size:
             break
