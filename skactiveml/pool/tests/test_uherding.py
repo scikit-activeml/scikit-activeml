@@ -29,6 +29,17 @@ from skactiveml.tests.utils import (
 from skactiveml.utils import MISSING_LABEL, TargetSpec, resolve_target_spec
 from skactiveml.utils._validation import _canonicalize_multilabel_probas
 
+successful_skorch_torch_import = False
+try:
+    import torch
+    from torch import nn
+
+    from skactiveml.classifier import SkorchClassifier
+
+    successful_skorch_torch_import = True
+except ImportError:  # pragma: no cover
+    pass
+
 # Equivalent binary class vocabularies per label output.
 _VOCABULARY_CASES = (
     ("numeric", [[0, 1], [0, 1]]),
@@ -1390,6 +1401,31 @@ class TestUHerding(
         y[-3:] = y[:3]
         query_indices = qs.query(y=y, **query_params)
         np.testing.assert_array_equal(query_indices, expected_indices)
+
+    @unittest.skipUnless(successful_skorch_torch_import, "skorch is missing")
+    def test_query_network_without_classes(self):
+        X, y_true = make_blobs(n_samples=60, centers=3, random_state=0)
+        y = np.full(len(X), MISSING_LABEL)
+        for c in range(3):
+            y[np.flatnonzero(y_true == c)[0]] = c
+        query_indices = []
+        for classes in (None, [0, 1, 2]):
+            torch.manual_seed(0)
+            clf = SkorchClassifier(
+                module=nn.Linear(2, 3),
+                criterion=nn.CrossEntropyLoss,
+                classes=classes,
+                forward_outputs={
+                    "proba": (0, nn.Softmax(dim=-1)),
+                    "logits": (0, None),
+                },
+                neural_net_param_dict={"train_split": None, "verbose": 0},
+            )
+            qs = UHerding(
+                predict_proba_dict={"extra_outputs": "logits"}, random_state=0
+            )
+            query_indices.append(qs.query(X, y, clf, batch_size=3))
+        np.testing.assert_array_equal(*query_indices)
 
     def test_resolve_metric_dict_uses_labeled_minimum_distance(self):
         qs = UHerding(random_state=0)

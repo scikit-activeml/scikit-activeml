@@ -528,12 +528,14 @@ class UHerding(SingleAnnotatorPoolQueryStrategy):
             else np.asarray(sample_weight)[train_idx]
         )
         try:
+            clf_cal = clone(clf)
+            if clf.classes is None:
+                # The training split may miss observed classes.
+                clf_cal.classes = target_spec.classes
             if sw_train is None:
-                clf_cal = clone(clf).fit(X_train, y_train)
+                clf_cal.fit(X_train, y_train)
             else:
-                clf_cal = clone(clf).fit(
-                    X_train, y_train, sample_weight=sw_train
-                )
+                clf_cal.fit(X_train, y_train, sample_weight=sw_train)
         except Exception:
             return self._default_temperature(n_outputs)
         probas_val, logits_val, _ = self._predict_with_extras(
