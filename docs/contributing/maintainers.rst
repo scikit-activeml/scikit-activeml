@@ -87,10 +87,12 @@ To publish a release from ``development``:
 
 1. On ``development``, merge the open dependabot pull requests, which raise
    the caps in ``requirements_max.txt`` and ``requirements_opt_max.txt``.
-   Update the ``version`` in ``CITATION.cff`` and ``__version__`` in
-   ``skactiveml/__init__.py``. If the authors change, update
-   ``CITATION.cff``, the ``author`` in ``docs/conf.py``, and the citation in
-   the README together.
+   Search the logs of the ``test_newest_*`` jobs for ``DeprecationWarning``
+   and ``FutureWarning`` and the log of ``create_documentation`` for
+   ``WARNING``, and fix what our code causes. Update the ``version`` in
+   ``CITATION.cff`` and ``__version__`` in ``skactiveml/__init__.py``. If the
+   authors change, update ``CITATION.cff``, the ``author`` in
+   ``docs/conf.py``, and the citation in the README together.
 2. Check the package that PyPI will receive. These commands write
    ``README-pypi.rst`` and ``dist/``, which you delete afterwards:
 
