@@ -1,7 +1,7 @@
 import warnings
 
 import numpy as np
-from scipy.sparse import csr_matrix, issparse, vstack
+from scipy.sparse import csr_array, issparse, vstack
 from sklearn.cluster import KMeans
 from sklearn.metrics import pairwise_distances
 from sklearn.utils.validation import column_or_1d
@@ -362,7 +362,7 @@ def _radius_graph(distances, radius):
     storage = 0
     chunk_size = max(1, _MAX_GRAPH_BLOCK_ENTRIES // len(distances))
     for start in range(0, len(distances), chunk_size):
-        block = csr_matrix(distances[start : start + chunk_size] <= radius)
+        block = csr_array(distances[start : start + chunk_size] <= radius)
         storage += (
             block.data.nbytes + block.indices.nbytes + block.indptr.nbytes
         )
