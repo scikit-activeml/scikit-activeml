@@ -35,7 +35,7 @@ from docs._scripts.generate import (
 # -- Project information -----------------------------------------------------
 
 project = "scikit-activeml"
-copyright = "2020-2026"
+copyright = "2020-2027"
 author = (
     "Marek Herde, "
     "Minh Tuan Pham, "
@@ -262,6 +262,9 @@ html_static_path = ["_static"]
 # Files copied to the output root as they are, such as redirects for removed
 # pages.
 html_extra_path = ["_extra"]
+
+# The sources would double the size of the website.
+html_copy_source = False
 
 html_css_files = [
     "strategy_filters.css",
