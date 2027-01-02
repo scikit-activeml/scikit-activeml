@@ -73,6 +73,7 @@ try:
     from inspect import signature
     import river
     import river.base
+    import river.compose
 
     successful_river_import = True
 except ImportError:  # pragma: no cover
@@ -3422,8 +3423,12 @@ if successful_river_import:
                 target_spec=target_spec,
             )
 
-            # Check whether estimator is a valid classifier.
-            if not isinstance(self.estimator, river.base.Classifier):
+            # Check whether estimator is a valid classifier. The type of a
+            # pipeline is given by its last step.
+            estimator = self.estimator
+            while isinstance(estimator, river.compose.Pipeline):
+                estimator = estimator[-1]
+            if not isinstance(estimator, river.base.Classifier):
                 raise TypeError(
                     "'{}' must be a river classifier.".format(self.estimator)
                 )
